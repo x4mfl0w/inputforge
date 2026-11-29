@@ -78,6 +78,7 @@ kommen Schleifen (Toggle, Halten, Anzahl/Dauer), Mehrfachbelegung, Notaus und Pr
 | FR-T5 | **Exakter Modifier-Abgleich** ist Standard (`f1` löst bei gehaltenem Shift nicht aus). Mit `wildcard = true` reicht es, dass die geforderten Modifier gehalten werden; zusätzliche sind erlaubt (entspricht AHK `*`). |
 | FR-T6 | **Unterdrückung** *(nur Windows, siehe §5.3)*: Standardmäßig erreicht der Trigger das Spiel nicht. Mit `passthrough = true` wird er durchgereicht. Ist mindestens ein passendes Makro nicht-passthrough, wird unterdrückt. Das Loslassen und Autorepeat einer unterdrückten Taste werden ebenfalls unterdrückt. |
 | FR-T7 | **Autorepeat** (gehaltene Taste) löst nicht erneut aus. |
+| FR-T13 | **Gehaltene Modifier neutralisieren:** Unterdrückt wird nur die Haupttaste eines Triggers – Strg/Alt/Shift/Win des Nutzers sind beim Spiel bereits angekommen. Damit z. B. bei Trigger `ctrl+f1` ein getipptes `w` nicht als Strg+W ankommt, lässt der Runner vor `key` (Art „Drücken & loslassen“), `type_text`, `mouse_click` und dem Klick von `image_click` alle physisch gehaltenen Modifier per Software los und drückt sie danach wieder, sofern der Nutzer sie noch hält (wie `Send` in AHK). Bei Alt/Win wird vor dem Loslassen und nach dem Wiederdrücken ein wirkungsloser Masken-Tastendruck gesendet (Windows: VK `0xE8`, X11: freier Keycode), damit kein Fenster- bzw. Startmenü aufgeht. Lässt der Nutzer einen wiederhergestellten Modifier los, wird er zur Sicherheit ein weiteres Mal gelöst (X11 meldet das Loslassen um 30 ms verzögert). `key` mit Art „nur drücken/loslassen“ und `mouse_move` bleiben unverändert. Umsetzung: `core/modifiers.py`. |
 | FR-T8 | **Eigene Eingaben** lösen niemals Trigger aus. Windows: Erkennung über `dwExtraInfo = 0x1F0F1F0F`. Linux: Jede selbst gesendete Taste wird vorgemerkt und ihr Echo im Hook verworfen (Verfall nach 1 s). Synthetische Eingaben anderer Programme werden wie echte behandelt. |
 | FR-T9 | **Fokusbindung:** Ist `require_window_focus` gesetzt, lösen Trigger nur aus, wenn der Titel des Vordergrundfensters `target_window` enthält (Groß-/Kleinschreibung egal). Andernfalls wird die Taste unverändert durchgereicht. |
 | FR-T10 | **Notaus** (`stop_all_hotkey`, Standard `ctrl+f12`) stoppt alle Läufe. Es wirkt auch im pausierten Zustand und wird immer unterdrückt. |
@@ -118,7 +119,7 @@ Schritt).
 | `type` | Felder | Verhalten |
 |---|---|---|
 | `key` | `keys` (Chord, z. B. `1`, `ctrl+c`, `1+2+3`), `mode` (`tap`/`down`/`up`), `hold_ms` (Std. 30) | `tap`: alle Tasten der Reihe nach drücken, `hold_ms` halten, in umgekehrter Reihenfolge loslassen. **Ein Trigger → mehrere Tasten gleichzeitig.** |
-| `type_text` | `text`, `key_delay_ms`, `hold_ms` | Tippt jedes Zeichen als eigenen Tastendruck. Die Zuordnung Zeichen → Taste folgt dem aktiven Tastaturlayout (`VkKeyScanW`). Nicht tippbare Zeichen werden mit Warnung übersprungen. |
+| `type_text` | `text`, `key_delay_ms`, `hold_ms` | Tippt jedes Zeichen als eigenen Tastendruck. Die Zuordnung Zeichen → Taste folgt dem aktiven Tastaturlayout (`VkKeyScanW`). Zeichen der AltGr-Ebene (`@`, `€`, `{` … auf QWERTZ) sendet Windows als linkes Strg + **rechtes** Alt wie eine echte Tastatur; linkes Strg + linkes Alt würden viele Programme als Strg-Kürzel werten (Strg+Q = Beenden). Nicht tippbare Zeichen werden mit Warnung übersprungen. Vom Nutzer gehaltene Modifier wirken nicht mit (FR-T13). |
 | `mouse_click` | `button` (`left/right/middle/x1/x2`), `x`,`y` (optional), `space` (`screen`/`window`), `clicks`, `double_click`, `hold_ms`, `interval_ms` | Bewegt optional die Maus, dann folgen `clicks` Klicks. Ohne x/y wird an der aktuellen Position geklickt. Mit `double_click = true` ist jeder Klick ein Doppelklick (zwei Klicks mit 50 ms Abstand, deutlich unter der Doppelklickzeit des Systems); `interval_ms` gilt dann zwischen den Doppelklicks. Die UI bietet „Doppelklick links“ als eigene Tasten-Auswahl an. |
 | `mouse_move` | `x`,`y`, `space`, `relative` | Absolut: Cursor an die Position setzen. Relativ: Raw-Bewegung um dx/dy (Kamera). |
 | `delay` | `ms`, `random_ms` | Wartet `ms` plus eine Zufallszeit von 0…`random_ms`. |
@@ -274,6 +275,8 @@ instanziiert (GDI-Kontexte sind threadgebunden).
 1. Ist die Taste schon gedrückt (Autorepeat)? Dann nicht auslösen und *suppressed*
    zurückgeben, wenn sie beim ersten Druck unterdrückt wurde.
 2. Gehaltene Modifier aus der Menge der gedrückten Tasten ableiten (`lctrl` → `ctrl`).
+   Zusätzlich führt `PhysicalModifiers` (`core/modifiers.py`) die physisch gehaltenen
+   Modifier für FR-T13 nach (unveränderliche Menge, atomar ersetzt – kein Lock im Hook).
 3. Notaus- und Scharf-Hotkey prüfen. Beide wirken immer.
 4. Ist die Engine pausiert: durchreichen.
 5. Passende Bindungen suchen (FR-T5). Keine gefunden: durchreichen.

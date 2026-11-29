@@ -145,6 +145,24 @@ class X11Backend:
         self._lock = threading.Lock()
         self._tracker = tracker
         self.keymap = KeyMap(self._d)
+        self._mask_code = self._free_keycode()
+
+    def _free_keycode(self) -> int | None:
+        """Keycode ohne Keysym – als wirkungsloser Masken-Tastendruck."""
+        lo, hi = self._d.display.info.min_keycode, self._d.display.info.max_keycode
+        mapping = self._d.get_keyboard_mapping(lo, hi - lo + 1)
+        # Von oben suchen: hohe Keycodes sind üblicherweise frei.
+        for offset in range(len(mapping) - 1, -1, -1):
+            if not any(mapping[offset]):
+                return lo + offset
+        log.debug("Kein freier Keycode für die Menü-Maske gefunden")
+        return None
+
+    def tap_mask_key(self) -> None:
+        if self._mask_code is None:
+            return
+        self._key(f"{RAW_PREFIX}{self._mask_code}", True)
+        self._key(f"{RAW_PREFIX}{self._mask_code}", False)
 
     def _key(self, key: str, down: bool) -> None:
         code = self.keymap.code(key)

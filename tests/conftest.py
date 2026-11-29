@@ -35,6 +35,9 @@ class FakeBackend:
 
         return char_to_chord(ch)
 
+    def tap_mask_key(self) -> None:
+        self._rec("mask")
+
     def mouse_move(self, x: int, y: int) -> None:
         self.pos = (x, y)
         self._rec("move", x, y)

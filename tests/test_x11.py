@@ -121,8 +121,10 @@ def test_send_receive_roundtrip():
         backend.key_up("a")
         backend.mouse_down("left")
         backend.mouse_up("left")
+        assert backend._mask_code is not None
+        backend.tap_mask_key()
         time.sleep(0.2)
-        assert events == []  # eigene Eingaben lösen nichts aus
+        assert events == []  # eigene Eingaben (auch die Menü-Maske) lösen nichts aus
 
         subprocess.run(["xdotool", "key", "F1"], check=True)
         time.sleep(0.3)

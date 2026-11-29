@@ -11,6 +11,7 @@ from pathlib import Path
 from inputforge.config.models import Macro, Profile, RunMode
 from inputforge.core.events import EngineEvent, EventKind, EventSink
 from inputforge.core.keys import MODIFIER_OF, Hotkey, is_mouse, parse_hotkey
+from inputforge.core.modifiers import PhysicalModifiers
 from inputforge.core.runner import Grabber, MacroRun, RunContext
 from inputforge.i18n import tr
 from inputforge.platform.base import InputEvent, Platform
@@ -54,6 +55,7 @@ class Engine:
         self._hold_owner: dict[str, set[str]] = defaultdict(set)
         self._down: set[str] = set()
         self._suppressed: set[str] = set()
+        self.modifiers = PhysicalModifiers(platform.backend)
         self._armed = True
         self._hook_running = False
 
@@ -140,6 +142,7 @@ class Engine:
     # ------------------------------------------------------------------ Hook
     def handle_input(self, ev: InputEvent) -> bool:
         key = ev.key
+        self.modifiers.on_input(key, ev.down)
         if not ev.down:
             return self._handle_up(key)
 
@@ -219,6 +222,7 @@ class Engine:
                 grabber=self.grabber,
                 templates=self.templates,
                 emit=self._emit_event,
+                modifiers=self.modifiers,
             )
             run = MacroRun(macro, ctx, on_finish=self._on_finish)
             self._runs[macro.id] = run

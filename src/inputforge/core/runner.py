@@ -7,7 +7,8 @@ import math
 import random
 import threading
 import time
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
+from contextlib import contextmanager
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Protocol
@@ -31,6 +32,7 @@ from inputforge.config.models import (
 )
 from inputforge.core.events import EngineEvent, EventKind, EventSink
 from inputforge.core.keys import parse_chord
+from inputforge.core.modifiers import PhysicalModifiers, needs_mask
 from inputforge.i18n import tr
 from inputforge.platform.base import InputBackend, Platform, Rect
 from inputforge.vision.matcher import Image, TemplateCache, find_template
@@ -66,6 +68,8 @@ class RunContext:
     grabber: Grabber
     templates: TemplateCache
     emit: EventSink
+    modifiers: PhysicalModifiers | None = None
+    """Vom Nutzer gehaltene Modifier; ``None`` → nicht neutralisieren (z. B. ohne Hook)."""
 
 
 @dataclass
@@ -220,6 +224,27 @@ class MacroRun(threading.Thread):
             self.sleep_ms(DOUBLE_CLICK_GAP_MS)
             self._click(button, hold_ms)
 
+    @contextmanager
+    def _without_user_modifiers(self) -> Iterator[None]:
+        """Gehaltene Strg/Alt/Shift/Win des Nutzers während des Sendens loslassen.
+
+        Sonst kämen z. B. bei Trigger ``ctrl+f1`` getippte Zeichen als Strg+Zeichen an.
+        """
+        mods = self.ctx.modifiers
+        held = sorted(mods.held()) if mods is not None else []
+        if not held:
+            yield
+            return
+        assert mods is not None
+        if needs_mask(held):
+            self.backend.tap_mask_key()
+        for k in held:
+            self.backend.key_up(k)
+        try:
+            yield
+        finally:
+            mods.restore(held)
+
     def _release_all(self) -> None:
         for k in reversed(self._held.keys[:]):
             try:
@@ -281,7 +306,8 @@ class MacroRun(threading.Thread):
     def _do_key(self, a: KeyAction) -> None:
         keys = parse_chord(a.keys)
         if a.mode == "tap":
-            self._tap_chord(keys, a.hold_ms)
+            with self._without_user_modifiers():
+                self._tap_chord(keys, a.hold_ms)
         elif a.mode == "down":
             for k in keys:
                 self._press(k)
@@ -290,6 +316,10 @@ class MacroRun(threading.Thread):
                 self._release(k)
 
     def _do_type(self, a: TypeTextAction) -> None:
+        with self._without_user_modifiers():
+            self._type_chars(a)
+
+    def _type_chars(self, a: TypeTextAction) -> None:
         for i, ch in enumerate(a.text):
             chord = self.backend.char_chord(ch)
             if chord is None:
@@ -309,10 +339,11 @@ class MacroRun(threading.Thread):
     def _do_click(self, a: MouseClickAction) -> None:
         if a.x is not None and a.y is not None:
             self.backend.mouse_move(*self._resolve_point(a.x, a.y, a.space))
-        for i in range(a.clicks):
-            self._click_maybe_double(a.button.value, a.hold_ms, a.double_click)
-            if i < a.clicks - 1:
-                self.sleep_ms(a.interval_ms)
+        with self._without_user_modifiers():
+            for i in range(a.clicks):
+                self._click_maybe_double(a.button.value, a.hold_ms, a.double_click)
+                if i < a.clicks - 1:
+                    self.sleep_ms(a.interval_ms)
 
     def _search_rect(self, a: ImageClickAction) -> Rect | None:
         if a.area is SearchArea.SCREEN:
@@ -398,7 +429,8 @@ class MacroRun(threading.Thread):
         )
         self.backend.mouse_move(sx, sy)
         if a.button is not None:
-            self._click_maybe_double(a.button.value, a.hold_ms, a.double_click)
+            with self._without_user_modifiers():
+                self._click_maybe_double(a.button.value, a.hold_ms, a.double_click)
 
     def _image_missing(self, a: ImageClickAction, message: str) -> None:
         notify = a.notify_not_found and self.ctx.profile.settings.show_notifications
