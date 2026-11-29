@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| **Version** | 0.1.0 (Schema-Version 2) |
+| **Version** | 0.2.0 (Schema-Version 2) |
 | **Status** | Entwurf / Alpha |
 | **Zielplattformen** | Windows 10/11 (64 Bit) · Linux mit X11-Sitzung (getestet: Linux Mint 22 / Cinnamon) |
 | **Sprache** | Python ≥ 3.11, Qt 6 (PySide6) |

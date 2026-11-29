@@ -6,6 +6,8 @@ Alle relevanten Änderungen an diesem Projekt. Format nach
 
 ## [Unreleased]
 
+## [0.2.0] – 2026-11-29
+
 ### Hinzugefügt
 - Englische Oberfläche. Die Sprache folgt der Systemsprache und lässt sich über das Menü
   „Sprache / Language“ festlegen (wirksam nach Neustart). Auch CLI-, Protokoll- und
