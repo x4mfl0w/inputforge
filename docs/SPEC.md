@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| **Version** | 0.1.0 (Schema-Version 1) |
+| **Version** | 0.1.0 (Schema-Version 2) |
 | **Status** | Entwurf / Alpha |
 | **Zielplattformen** | Windows 10/11 (64 Bit) · Linux mit X11-Sitzung (getestet: Linux Mint 22 / Cinnamon) |
 | **Sprache** | Python ≥ 3.11, Qt 6 (PySide6) |
@@ -78,6 +78,7 @@ kommen Schleifen (Toggle, Halten, Anzahl/Dauer), Mehrfachbelegung, Notaus und Pr
 | FR-T5 | **Exakter Modifier-Abgleich** ist Standard (`f1` löst bei gehaltenem Shift nicht aus). Mit `wildcard = true` reicht es, dass die geforderten Modifier gehalten werden; zusätzliche sind erlaubt (entspricht AHK `*`). |
 | FR-T6 | **Unterdrückung** *(nur Windows, siehe §5.3)*: Standardmäßig erreicht der Trigger das Spiel nicht. Mit `passthrough = true` wird er durchgereicht. Ist mindestens ein passendes Makro nicht-passthrough, wird unterdrückt. Das Loslassen und Autorepeat einer unterdrückten Taste werden ebenfalls unterdrückt. |
 | FR-T7 | **Autorepeat** (gehaltene Taste) löst nicht erneut aus. |
+| FR-T13 | **Gehaltene Modifier neutralisieren:** Unterdrückt wird nur die Haupttaste eines Triggers – Strg/Alt/Shift/Win des Nutzers sind beim Spiel bereits angekommen. Damit z. B. bei Trigger `ctrl+f1` ein getipptes `w` nicht als Strg+W ankommt, lässt der Runner vor `key` (Art „Drücken & loslassen“), `type_text`, `mouse_click` und dem Klick von `image_click` alle physisch gehaltenen Modifier per Software los und drückt sie danach wieder, sofern der Nutzer sie noch hält (wie `Send` in AHK). Bei Alt/Win wird vor dem Loslassen und nach dem Wiederdrücken ein wirkungsloser Masken-Tastendruck gesendet (Windows: VK `0xE8`, X11: freier Keycode), damit kein Fenster- bzw. Startmenü aufgeht. Lässt der Nutzer einen wiederhergestellten Modifier los, wird er zur Sicherheit ein weiteres Mal gelöst (X11 meldet das Loslassen um 30 ms verzögert). `key` mit Art „nur drücken/loslassen“ und `mouse_move` bleiben unverändert. Umsetzung: `core/modifiers.py`. |
 | FR-T8 | **Eigene Eingaben** lösen niemals Trigger aus. Windows: Erkennung über `dwExtraInfo = 0x1F0F1F0F`. Linux: Jede selbst gesendete Taste wird vorgemerkt und ihr Echo im Hook verworfen (Verfall nach 1 s). Synthetische Eingaben anderer Programme werden wie echte behandelt. |
 | FR-T9 | **Fokusbindung:** Ist `require_window_focus` gesetzt, lösen Trigger nur aus, wenn der Titel des Vordergrundfensters `target_window` enthält (Groß-/Kleinschreibung egal). Andernfalls wird die Taste unverändert durchgereicht. |
 | FR-T10 | **Notaus** (`stop_all_hotkey`, Standard `ctrl+f12`) stoppt alle Läufe. Es wirkt auch im pausierten Zustand und wird immer unterdrückt. |
@@ -118,8 +119,8 @@ Schritt).
 | `type` | Felder | Verhalten |
 |---|---|---|
 | `key` | `keys` (Chord, z. B. `1`, `ctrl+c`, `1+2+3`), `mode` (`tap`/`down`/`up`), `hold_ms` (Std. 30) | `tap`: alle Tasten der Reihe nach drücken, `hold_ms` halten, in umgekehrter Reihenfolge loslassen. **Ein Trigger → mehrere Tasten gleichzeitig.** |
-| `type_text` | `text`, `key_delay_ms`, `hold_ms` | Tippt jedes Zeichen als eigenen Tastendruck. Die Zuordnung Zeichen → Taste folgt dem aktiven Tastaturlayout (`VkKeyScanW`). Nicht tippbare Zeichen werden mit Warnung übersprungen. |
-| `mouse_click` | `button` (`left/right/middle/x1/x2`), `x`,`y` (optional), `space` (`screen`/`window`), `clicks`, `hold_ms`, `interval_ms` | Bewegt optional die Maus, dann folgen `clicks` Klicks. Ohne x/y wird an der aktuellen Position geklickt. |
+| `type_text` | `text`, `key_delay_ms`, `hold_ms` | Tippt jedes Zeichen als eigenen Tastendruck. Die Zuordnung Zeichen → Taste folgt dem aktiven Tastaturlayout (`VkKeyScanW`). Zeichen der AltGr-Ebene (`@`, `€`, `{` … auf QWERTZ) sendet Windows als linkes Strg + **rechtes** Alt wie eine echte Tastatur; linkes Strg + linkes Alt würden viele Programme als Strg-Kürzel werten (Strg+Q = Beenden). Nicht tippbare Zeichen werden mit Warnung übersprungen. Vom Nutzer gehaltene Modifier wirken nicht mit (FR-T13). |
+| `mouse_click` | `button` (`left/right/middle/x1/x2`), `x`,`y` (optional), `space` (`screen`/`window`), `clicks`, `double_click`, `hold_ms`, `interval_ms` | Bewegt optional die Maus, dann folgen `clicks` Klicks. Ohne x/y wird an der aktuellen Position geklickt. Mit `double_click = true` ist jeder Klick ein Doppelklick (zwei Klicks mit 50 ms Abstand, deutlich unter der Doppelklickzeit des Systems); `interval_ms` gilt dann zwischen den Doppelklicks. Die UI bietet „Doppelklick links“ als eigene Tasten-Auswahl an. |
 | `mouse_move` | `x`,`y`, `space`, `relative` | Absolut: Cursor an die Position setzen. Relativ: Raw-Bewegung um dx/dy (Kamera). |
 | `delay` | `ms`, `random_ms` | Wartet `ms` plus eine Zufallszeit von 0…`random_ms`. |
 | `image_click` | siehe §3.4 | Bild suchen und anklicken (Pendant zu AHK `ImageSearch`). |
@@ -133,8 +134,10 @@ Schritt).
 | `image` | – | PNG, BMP oder JPG. Relative Pfade gelten relativ zur Profildatei (üblich: `assets/…`). |
 | `confidence` | 0.90 | Mindestähnlichkeit 0.5–1.0 (`TM_CCOEFF_NORMED`). |
 | `grayscale` | false | Vergleich in Graustufen. |
-| `area` | `window` | `window` = Client-Bereich des Zielfensters, `screen` = gesamter virtueller Desktop, `region` = (x, y, w, h) relativ zum Zielfenster bzw. zum Bildschirm, wenn kein Zielfenster gesetzt ist. |
+| `area` | `window` | `window` = Client-Bereich des Zielfensters, `screen` = gesamter virtueller Desktop (alle Monitore), `region` = (x, y, w, h) relativ zum Zielfenster bzw. zum Bildschirm, wenn kein Zielfenster gesetzt ist, `monitor` = nur der Monitor `monitor`. |
+| `monitor` | 1 | Bei `area = monitor`: Monitornummer 1–16 in der Reihenfolge des Systems (siehe §3.5). |
 | `button` | `right` | Klicktaste. `null` bewegt nur die Maus. |
+| `double_click` | false | Doppelklick statt Einzelklick (wie bei `mouse_click`). Erfordert `button`. |
 | `anchor` | `center` | Klickpunkt: Bildmitte oder obere linke Ecke. |
 | `offset_x/y` | 0 | Versatz zum Anker. |
 | `timeout_ms` | 0 | 0 = ein Suchversuch. Sonst wird alle `retry_interval_ms` erneut gesucht, bis der Timeout erreicht ist. |
@@ -150,13 +153,23 @@ verwendet eine Korrelation. Richtwerte: `*0` ≈ 0.99, `*50` ≈ 0.92, `*90` ≈
 Wert passend einstellen lässt.
 
 Fehlerfälle führen alle zu „nicht gefunden“ mit Policy-Anwendung: Bilddatei fehlt,
-Zielfenster fehlt, Suchbereich liegt außerhalb des Bildschirms.
+Zielfenster fehlt, Suchbereich liegt außerhalb des Bildschirms, gewählter Monitor ist nicht
+angeschlossen.
+
+Bei mehreren Monitoren nennt die Treffer-Meldung im Protokoll den Monitor, auf dem das Bild
+gefunden wurde (z. B. „… gefunden bei (2100, 300), Score 0.97 auf Monitor 2“).
 
 ### 3.5 Koordinaten
 
 - Alle Koordinaten sind **physische Pixel**. Der Prozess ist Per-Monitor-DPI-aware (V2).
 - `screen`: absolut auf dem virtuellen Desktop. Negative Werte sind bei Monitoren links bzw.
   oberhalb des Hauptmonitors möglich.
+- **Monitore:** Nummer 1…n in der Reihenfolge, die das System meldet (Windows:
+  `EnumDisplayMonitors`, X11: XRandR, beides über mss). Nummer 1 ist nicht zwingend der
+  Hauptmonitor. Die Nummern zeigen der Schritt-Dialog (Auflösung und Position), der
+  Bildschirm-Picker (gelbe Rahmen mit Nummer, Koordinaten relativ zum Monitor) und
+  `inputforge-cli monitors`. Ändert sich die Monitor-Anordnung, kann sich die Nummerierung
+  ändern.
 - `window`: relativ zur linken oberen Ecke des **Client-Bereichs** des Zielfensters, also
   ohne Titelleiste und Rahmen. Das ist robuster als AHK `WinGetPos`, weil es unabhängig von
   Fensterposition und Rahmen ist.
@@ -180,7 +193,7 @@ Zielfenster fehlt, Suchbereich liegt außerhalb des Bildschirms.
 | FR-U1 | Hauptfenster: Makroliste (aktivieren/deaktivieren per Checkbox, Drag & Drop-Sortierung, laufende Makros grün markiert), Editor-Tabs „Makro“ und „Profil-Einstellungen“, Protokoll. |
 | FR-U2 | Makro-Editor: Name, Trigger (Aufnahme per Tastendruck oder Maustaste, oder manuelle Eingabe), Passthrough, Wildcard, Modus mit kontextabhängigen Feldern und Erklärtext, Schrittliste (hinzufügen, bearbeiten, duplizieren, verschieben, Drag & Drop, deaktivieren, löschen), „Testen (3 s)“. |
 | FR-U3 | Schritt-Dialog je Aktionstyp, mit Validierung und klaren Fehlermeldungen. |
-| FR-U4 | **Bildschirm-Picker:** Countdown → eingefrorener Screenshot in physischen Pixeln → Punkt oder Rahmen wählen (Zoom per Mausrad). Das Zielfenster wird markiert, Bildschirm- und Fensterkoordinaten werden live angezeigt. Damit lassen sich Klickpositionen, Suchregionen und **Icon-Vorlagen** (Ausschneiden + Speichern als PNG in `assets/`) erfassen. |
+| FR-U4 | **Bildschirm-Picker:** Countdown → eingefrorener Screenshot in physischen Pixeln → Punkt oder Rahmen wählen (Zoom per Mausrad). Das Zielfenster wird markiert, bei mehreren Monitoren auch jeder Monitor samt Nummer. Bildschirm-, Monitor- und Fensterkoordinaten werden live angezeigt. Damit lassen sich Klickpositionen, Suchregionen und **Icon-Vorlagen** (Ausschneiden + Speichern als PNG in `assets/`) erfassen. |
 | FR-U5 | Bildsuche „Jetzt testen“: zeigt den besten Score und die Position, auch wenn der Score unter der Schwelle liegt. |
 | FR-U6 | Änderungen werden 400 ms nach der letzten Eingabe automatisch in die Engine übernommen (Debounce). Ungespeicherte Änderungen werden im Titel mit `*` angezeigt; beim Schließen und Wechseln wird nachgefragt. |
 | FR-U7 | Tray-Icon (grau = pausiert) mit Anzeigen, Hotkeys an/aus, Alle stoppen, Beenden. Schließen des Fensters minimiert in den Tray. |
@@ -197,6 +210,7 @@ inputforge [profil.json] [--minimized] [-v]      GUI
 inputforge-cli validate profil.json               Profil + Bildpfade prüfen
 inputforge-cli run profil.json                    Headless ausführen (Strg+C beendet)
 inputforge-cli keys                               Alle gültigen Tastennamen
+inputforge-cli monitors                           Erkannte Monitore (Nummer, Größe, Position)
 ```
 
 ---
@@ -261,6 +275,8 @@ instanziiert (GDI-Kontexte sind threadgebunden).
 1. Ist die Taste schon gedrückt (Autorepeat)? Dann nicht auslösen und *suppressed*
    zurückgeben, wenn sie beim ersten Druck unterdrückt wurde.
 2. Gehaltene Modifier aus der Menge der gedrückten Tasten ableiten (`lctrl` → `ctrl`).
+   Zusätzlich führt `PhysicalModifiers` (`core/modifiers.py`) die physisch gehaltenen
+   Modifier für FR-T13 nach (unveränderliche Menge, atomar ersetzt – kein Lock im Hook).
 3. Notaus- und Scharf-Hotkey prüfen. Beide wirken immer.
 4. Ist die Engine pausiert: durchreichen.
 5. Passende Bindungen suchen (FR-T5). Keine gefunden: durchreichen.

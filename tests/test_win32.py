@@ -26,6 +26,17 @@ def test_scancodes_and_layout_mapping():
     assert b.char_chord("A") == ["shift", "a"]
 
 
+def test_altgr_chars_use_right_alt(monkeypatch):
+    from inputforge.platform import win32
+
+    # VkKeyScanW("@") auf QWERTZ: VK 'Q' mit Strg+Alt (= AltGr).
+    monkeypatch.setattr(win32.user32, "VkKeyScanW", lambda _ch: 0x0651)
+    assert win32.Win32Backend().char_chord("@") == ["lctrl", "ralt", "q"]
+    # Echtes Strg+Alt ohne AltGr-Bedeutung gibt es in VkKeyScanW nicht; Shift+AltGr schon.
+    monkeypatch.setattr(win32.user32, "VkKeyScanW", lambda _ch: 0x0751)
+    assert win32.Win32Backend().char_chord("x") == ["shift", "lctrl", "ralt", "q"]
+
+
 def test_window_manager_and_hook_lifecycle():
     from inputforge.platform.win32 import Win32Hook, Win32WindowManager, is_admin
 

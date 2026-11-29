@@ -15,8 +15,29 @@ Alle relevanten Änderungen an diesem Projekt. Format nach
 - Englische Projektdokumentation: `README.md` ist jetzt Englisch (deutsche Fassung in
   `README.de.md`), dazu `CONTRIBUTING.md`, `SECURITY.md`, Issue- und PR-Vorlagen sowie
   eine englische Anleitung zum Grim-Dawn-Beispiel.
+- Doppelklick: Überall, wo ein Linksklick wählbar ist (*Mausklick*, *Bild suchen &
+  klicken*), gibt es jetzt „Doppelklick links“ (Feld `double_click`).
+- Multi-Monitor: Die Bildsuche kann auf einen bestimmten Monitor beschränkt werden
+  (Suchbereich „Bestimmter Monitor“, `area: "monitor"` + `monitor`). Der Bildschirm-Picker
+  zeichnet die Monitore mit Nummer ein und zeigt Monitor-Koordinaten, die Treffer-Meldung
+  nennt den Monitor, und `inputforge-cli monitors` listet alle erkannten Monitore auf.
+
+### Behoben
+- Strg/Alt/Shift/Win, die der Nutzer vom Trigger noch hält (z. B. bei `ctrl+f1`), wirken
+  nicht mehr auf gesendete Tasten, getippten Text und Klicks. Vorher kam etwa ein getipptes
+  `w` als Strg+W an und schloss das Fenster, oder Alt+Leertaste öffnete das Fenstermenü.
+  Die Modifier werden während des Sendens losgelassen und danach wiederhergestellt, bei
+  Alt/Win ohne dass ein Menü aufgeht.
+- Windows: Zeichen auf der AltGr-Ebene (`@`, `€`, `{`, `}`, `[`, `]`, `\`, `|`, `~` auf
+  QWERTZ) werden wie von einer echten Tastatur mit rechtem Alt gesendet. Vorher kamen sie als
+  Strg+Alt+Taste an, was manche Programme als Strg-Kürzel werteten (`@` → Strg+Q = Beenden).
 
 ### Geändert
+- Profil-Schema-Version 2 (neue Felder `double_click` und `monitor`). Ältere Profile werden
+  beim Laden automatisch migriert; mit dieser Version gespeicherte Profile lassen sich in
+  älteren Versionen nicht mehr öffnen.
+- „Jetzt testen“ in der Bildsuche verwendet bei *Bereich* ohne Zielfenster nun – wie zur
+  Laufzeit – absolute Bildschirmkoordinaten statt des ganzen Bildschirms.
 - Eindeutige Beschriftungen: „Neu“ in der Werkzeugleiste heißt jetzt „Neues Profil“
   (dazu „Profil öffnen…“), der Knopf unter der Makroliste „+ Neues Makro“. Die Knöpfe zum
   Duplizieren und Löschen von Makros und Schritten haben Tooltips.

@@ -9,7 +9,7 @@ als Ersatz für handgeschriebene AutoHotkey-Skripte. Läuft unter **Windows** un
   Unter Linux XTest/XRecord ohne Root-Rechte, für native Spiele und Wine/Proton.
 - **Bildsuche:** Icons auf dem Bildschirm finden und anklicken. Vorlagen lassen sich direkt
   in der App ausschneiden; die Übereinstimmung kann man live testen. Transparenz wird
-  unterstützt.
+  unterstützt. Bei mehreren Monitoren lässt sich die Suche auf einen Monitor beschränken.
 - **Schleifen:** Toggle (an/aus), solange gehalten, N-mal oder für eine feste Dauer, jeweils
   mit Intervall.
 - **Mehrfachbelegung:** eine Taste löst mehrere Makros oder Tasten gleichzeitig aus
@@ -106,6 +106,8 @@ Wie das Original-AHK-Skript übersetzt wird, steht in
 |---|---|
 | Taste 3 alle 500 ms drücken, F3 an/aus | Modus *Toggle*, Pause 500 ms, Schritt *Taste* `3` |
 | Linksklick-Spam, solange Maus 4 gehalten wird | Trigger `xbutton1`, Modus *solange gehalten*, Pause 50 ms, Schritt *Mausklick* |
+| Icon doppelt anklicken | *Bild suchen & klicken*, Klick = *Doppelklick links* |
+| Nur auf dem zweiten Monitor suchen | *Bild suchen & klicken*, Suchbereich *Bestimmter Monitor* → Monitor 2 |
 | 10 s lang alle 2 s ein Trank | Modus *N-mal / Dauer*, Dauer 10 s, Pause 2000 ms |
 | F1 drückt 1, 2, 3, 4 nacheinander | vier *Taste*-Schritte oder *Tastenfolge tippen* „1234“ |
 | F1 drückt 1 und 2 gleichzeitig | Schritt *Taste* `1+2` |
@@ -118,6 +120,7 @@ Wie das Original-AHK-Skript übersetzt wird, steht in
 inputforge-cli validate profil.json    # Profil und Bildpfade prüfen
 inputforge-cli run profil.json         # ohne UI ausführen
 inputforge-cli keys                    # alle Tastennamen
+inputforge-cli monitors                # erkannte Monitore (Nummer, Größe, Position)
 ```
 
 ## Entwicklung

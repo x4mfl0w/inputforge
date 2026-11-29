@@ -21,6 +21,7 @@ from inputforge.config.models import (
     TypeTextAction,
 )
 from inputforge.core.events import EventKind
+from inputforge.platform.base import Rect
 
 
 def _profile(*macros: Macro, **settings) -> Profile:
@@ -333,3 +334,156 @@ def test_manual_trigger_and_reload_stops_runs(harness):
     harness.wait_for(lambda: harness.backend.count("down", "x") >= 1)
     harness.engine.load(p, harness.base_dir)
     assert harness.engine.running_ids() == set()
+
+
+def test_double_click_left(harness):
+    m = Macro(
+        triggers=["f1"],
+        steps=[MouseClickAction(x=10, y=20, clicks=2, double_click=True, hold_ms=0, interval_ms=0)],
+    )
+    harness.load(_profile(m))
+    harness.hook.tap("f1")
+    harness.wait_idle()
+    assert (
+        harness.backend.snapshot()
+        == [("move", 10, 20)]
+        + [
+            ("mdown", "left"),
+            ("mup", "left"),
+        ]
+        * 4
+    )
+
+
+def test_image_double_click(harness, screen):
+    _write_png(harness.base_dir / "i.png", screen[200:230, 300:330])
+    m = Macro(
+        triggers=["f1"],
+        steps=[
+            ImageClickAction(
+                image="i.png", area=SearchArea.SCREEN, button=MouseButton.LEFT, double_click=True
+            )
+        ],
+    )
+    harness.load(_profile(m))
+    harness.hook.tap("f1")
+    harness.wait_idle()
+    assert harness.backend.snapshot() == [
+        ("move", 315, 215),
+        ("mdown", "left"),
+        ("mup", "left"),
+        ("mdown", "left"),
+        ("mup", "left"),
+    ]
+
+
+def test_image_search_on_monitor(harness, screen):
+    # Vorlage liegt auf Monitor 2 (x ≥ 600).
+    _write_png(harness.base_dir / "i.png", screen[100:130, 900:930])
+    on_2 = Macro(
+        triggers=["f1"],
+        steps=[ImageClickAction(image="i.png", area=SearchArea.MONITOR, monitor=2, button=None)],
+    )
+    on_1 = Macro(
+        triggers=["f2"],
+        steps=[ImageClickAction(image="i.png", area=SearchArea.MONITOR, monitor=1, button=None)],
+    )
+    on_3 = Macro(
+        triggers=["f3"],
+        steps=[ImageClickAction(image="i.png", area=SearchArea.MONITOR, monitor=3, button=None)],
+    )
+    harness.load(_profile(on_2, on_1, on_3, target_window="Grim Dawn"))
+    harness.hook.tap("f1")
+    harness.wait_idle()
+    assert harness.grabber.grabs[-1] == Rect(600, 0, 600, 800)
+    assert harness.backend.snapshot() == [("move", 915, 115)]
+    found = [e for e in harness.events if e.kind is EventKind.IMAGE_FOUND]
+    assert "Monitor 2" in found[-1].message
+
+    harness.hook.tap("f2")
+    harness.wait_idle()
+    assert harness.grabber.grabs[-1] == Rect(0, 0, 600, 800)
+    harness.hook.tap("f3")
+    harness.wait_idle()
+    assert len(harness.backend.snapshot()) == 1  # weder Monitor 1 noch 3 treffen
+    nf = [e for e in harness.events if e.kind is EventKind.IMAGE_NOT_FOUND]
+    assert len(nf) == 2 and "3" in nf[-1].message
+
+
+# ------------------------------------------------------------- gehaltene Modifier
+
+
+def test_held_ctrl_is_released_while_typing(harness):
+    m = Macro(triggers=["ctrl+f1"], steps=[TypeTextAction(text="w", hold_ms=0, key_delay_ms=0)])
+    harness.load(_profile(m))
+    harness.hook.press("lctrl")
+    assert harness.hook.tap("f1") is True
+    harness.wait_idle()
+    # Strg los → w → Strg wieder drücken (Nutzer hält es noch): kein Strg+W beim Spiel.
+    assert harness.backend.snapshot() == [
+        ("up", "lctrl"),
+        ("down", "w"),
+        ("up", "w"),
+        ("down", "lctrl"),
+    ]
+    harness.hook.release("lctrl")
+    # Wiederhergestellte Taste wird beim echten Loslassen zur Sicherheit nochmals gelöst.
+    harness.wait_for(lambda: harness.backend.snapshot()[-1] == ("up", "lctrl"))
+
+
+def test_held_alt_is_masked_and_key_chord_sent_cleanly(harness):
+    m = Macro(triggers=["alt+1"], steps=[KeyAction(keys="ctrl+a", hold_ms=0)])
+    harness.load(_profile(m))
+    harness.hook.press("lalt")
+    harness.hook.tap("1")
+    harness.wait_idle()
+    assert harness.backend.snapshot() == [
+        ("mask",),  # Alt-Loslassen öffnet sonst das Fenstermenü
+        ("up", "lalt"),
+        ("down", "ctrl"),
+        ("down", "a"),
+        ("up", "a"),
+        ("up", "ctrl"),
+        ("down", "lalt"),
+        ("mask",),  # späteres echtes Loslassen öffnet sonst das Menü
+    ]
+
+
+def test_modifier_released_during_macro_is_not_restored(harness):
+    m = Macro(
+        triggers=["shift+f1"],
+        steps=[MouseClickAction(button=MouseButton.LEFT, hold_ms=300)],
+    )
+    harness.load(_profile(m))
+    harness.hook.press("lshift")
+    harness.hook.tap("f1")
+    harness.wait_for(lambda: ("mdown", "left") in harness.backend.snapshot())
+    harness.hook.release("lshift")
+    harness.wait_idle()
+    assert harness.backend.snapshot() == [("up", "lshift"), ("mdown", "left"), ("mup", "left")]
+
+
+def test_no_modifier_events_when_nothing_held(harness):
+    m = Macro(triggers=["f1"], steps=[KeyAction(keys="a", hold_ms=0)])
+    harness.load(_profile(m))
+    harness.hook.tap("f1")
+    harness.wait_idle()
+    assert harness.backend.snapshot() == [("down", "a"), ("up", "a")]
+
+
+def test_restore_race_does_not_leave_modifier_stuck():
+    from conftest import FakeBackend
+    from inputforge.core.modifiers import PhysicalModifiers
+
+    class RacyBackend(FakeBackend):
+        """Nutzer lässt genau zwischen Prüfung und Wiederdrücken los."""
+
+        def key_down(self, key: str) -> None:
+            super().key_down(key)
+            mods._held = mods._held - {key}
+
+    backend = RacyBackend()
+    mods = PhysicalModifiers(backend)
+    mods.on_input("lctrl", True)
+    mods.restore(["lctrl"])
+    assert backend.snapshot() == [("down", "lctrl"), ("up", "lctrl")]

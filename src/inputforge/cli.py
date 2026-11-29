@@ -3,6 +3,7 @@
 inputforge-cli validate profile.json
 inputforge-cli run profile.json
 inputforge-cli keys
+inputforge-cli monitors
 """
 
 from __future__ import annotations
@@ -84,6 +85,34 @@ def _cmd_keys(_args: argparse.Namespace) -> int:
     return 0
 
 
+def _cmd_monitors(_args: argparse.Namespace) -> int:
+    from inputforge.vision.screen import ScreenGrabber
+
+    if sys.platform == "win32":
+        from inputforge.platform.win32 import enable_dpi_awareness
+
+        enable_dpi_awareness()
+    try:
+        grabber = ScreenGrabber()
+        monitors = grabber.monitors()
+        virtual = grabber.virtual_screen()
+    except Exception as exc:
+        print(tr("Monitore konnten nicht ermittelt werden: {error}", error=exc), file=sys.stderr)
+        return 1
+    for i, m in enumerate(monitors, 1):
+        print(tr("Monitor {n}: {w}×{h} bei ({x}, {y})", n=i, w=m.w, h=m.h, x=m.x, y=m.y))
+    print(
+        tr(
+            "Virtueller Desktop: {w}×{h} bei ({x}, {y})",
+            w=virtual.w,
+            h=virtual.h,
+            x=virtual.x,
+            y=virtual.y,
+        )
+    )
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
     from inputforge.config.storage import ProfileStore
 
@@ -104,6 +133,8 @@ def main(argv: list[str] | None = None) -> int:
     p.set_defaults(func=_cmd_run)
     p = sub.add_parser("keys", help=tr("Alle gültigen Tastennamen auflisten"))
     p.set_defaults(func=_cmd_keys)
+    p = sub.add_parser("monitors", help=tr("Erkannte Monitore auflisten (für area=monitor)"))
+    p.set_defaults(func=_cmd_monitors)
     args = parser.parse_args(argv)
     logging.basicConfig(
         level=logging.DEBUG if args.verbose else logging.INFO,

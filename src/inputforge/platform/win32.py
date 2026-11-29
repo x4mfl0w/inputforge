@@ -30,6 +30,7 @@ LRESULT = ctypes.c_ssize_t
 # --- Konstanten -----------------------------------------------------------------------
 INPUT_MOUSE, INPUT_KEYBOARD = 0, 1
 KEYEVENTF_EXTENDEDKEY, KEYEVENTF_KEYUP, KEYEVENTF_SCANCODE = 0x1, 0x2, 0x8
+VK_MASK = 0xE8
 MOUSEEVENTF_MOVE = 0x0001
 MOUSEEVENTF_LEFTDOWN, MOUSEEVENTF_LEFTUP = 0x0002, 0x0004
 MOUSEEVENTF_RIGHTDOWN, MOUSEEVENTF_RIGHTUP = 0x0008, 0x0010
@@ -240,12 +241,24 @@ class Win32Backend:
         chord: list[str] = []
         if shift_state & 1:
             chord.append("shift")
-        if shift_state & 2:
-            chord.append("ctrl")
-        if shift_state & 4:
-            chord.append("alt")
+        if shift_state & 6 == 6:
+            # AltGr-Ebene (z. B. „@“ = AltGr+Q auf QWERTZ): wie eine echte Tastatur linkes Strg
+            # + rechtes Alt senden. Linkes Strg + linkes Alt sehen viele Programme als
+            # Strg-Kürzel (Strg+Q = Beenden).
+            chord += ["lctrl", "ralt"]
+        else:
+            if shift_state & 2:
+                chord.append("ctrl")
+            if shift_state & 4:
+                chord.append("alt")
         chord.append(name)
         return chord
+
+    def tap_mask_key(self) -> None:
+        # VK 0xE8 ist nicht belegt (AHK-Standard für A_MenuMaskKey); ohne Scancode senden.
+        for flags in (0, KEYEVENTF_KEYUP):
+            ki = KEYBDINPUT(wVk=VK_MASK, wScan=0, dwFlags=flags, time=0, dwExtraInfo=INJECT_MARKER)
+            _send(INPUT(type=INPUT_KEYBOARD, u=_INPUTUNION(ki=ki)))
 
     # -- Maus --
     def mouse_move(self, x: int, y: int) -> None:

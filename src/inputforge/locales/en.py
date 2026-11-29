@@ -354,4 +354,25 @@ CATALOG: dict[str, str] = {
     "Taste drücken… (Esc)": "Press a key… (Esc)",
     "z. B. ctrl+shift+1": "e.g. ctrl+shift+1",
     "z. B. f1, ctrl+f2, xbutton1": "e.g. f1, ctrl+f2, xbutton1",
+    # Doppelklick & Multi-Monitor
+    "Doppelklick links": "Double left click",
+    "Doppelklick rechts": "Double right click",
+    "Doppelklick Mitte": "Double middle click",
+    "Maus-4-Doppelklick": "Double mouse 4 click",
+    "Maus-5-Doppelklick": "Double mouse 5 click",
+    "double_click benötigt eine Maustaste (button)": "double_click needs a mouse button (button)",
+    "Bestimmter Monitor": "Specific monitor",
+    "Monitor": "Monitor",
+    " [Monitor {n}]": " [monitor {n}]",
+    " auf Monitor {n}": " on monitor {n}",
+    "  ·  Monitor {n}: ({x}, {y})": "  ·  Monitor {n}: ({x}, {y})",
+    "Monitor {n} (nicht erkannt)": "Monitor {n} (not detected)",
+    "Monitor {n} nicht vorhanden ({count} erkannt)": "Monitor {n} not present ({count} detected)",
+    "Monitor {n}: {w}×{h} bei ({x}, {y})": "Monitor {n}: {w}×{h} at ({x}, {y})",
+    "Virtueller Desktop: {w}×{h} bei ({x}, {y})": "Virtual desktop: {w}×{h} at ({x}, {y})",
+    "Monitore konnten nicht ermittelt werden: {error}": "Could not detect monitors: {error}",
+    "Erkannte Monitore auflisten (für area=monitor)": "List detected monitors (for area=monitor)",
+    "Die Monitornummern erscheinen auch als gelbe Rahmen im Bildschirm-Picker.": (
+        "The screen picker also shows the monitor numbers as yellow frames."
+    ),
 }

@@ -252,3 +252,39 @@ def test_run_invalid_profile_does_not_start_engine(
 
     assert cli.main(["run", str(path)]) == 1
     assert "ungültiges Profil" in capsys.readouterr().err
+
+
+def test_monitors_lists_screens(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+):
+    from inputforge.platform.base import Rect
+    from inputforge.vision import screen
+
+    class _Grabber:
+        def monitors(self):
+            return [Rect(0, 0, 1920, 1080), Rect(-1280, 0, 1280, 1024)]
+
+        def virtual_screen(self):
+            return Rect(-1280, 0, 3200, 1080)
+
+    monkeypatch.setattr(screen, "ScreenGrabber", _Grabber)
+    assert cli.main(["monitors"]) == 0
+    out = capsys.readouterr().out.splitlines()
+    assert len(out) == 3
+    assert "1920×1080" in out[0] and "(0, 0)" in out[0]
+    assert out[1].startswith("Monitor 2") and "(-1280, 0)" in out[1]
+    assert "3200×1080" in out[2]
+
+
+def test_monitors_reports_errors(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+):
+    from inputforge.vision import screen
+
+    class _Broken:
+        def monitors(self):
+            raise RuntimeError("kein Display")
+
+    monkeypatch.setattr(screen, "ScreenGrabber", _Broken)
+    assert cli.main(["monitors"]) == 1
+    assert "kein Display" in capsys.readouterr().err

@@ -42,6 +42,9 @@ class NullBackend:
     def char_chord(self, ch: str) -> list[str] | None:
         return char_to_chord(ch)
 
+    def tap_mask_key(self) -> None:
+        log.debug("tap_mask_key")
+
     def mouse_move(self, x: int, y: int) -> None:
         log.debug("mouse_move %s %s", x, y)
 
