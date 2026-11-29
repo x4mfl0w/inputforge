@@ -15,7 +15,7 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator, model_valida
 from inputforge.core.keys import parse_chord, parse_hotkey
 from inputforge.i18n import tr
 
-SCHEMA_VERSION = 1
+SCHEMA_VERSION = 2
 
 
 def _new_id() -> str:
@@ -56,6 +56,11 @@ class SearchArea(StrEnum):
     WINDOW = "window"
     SCREEN = "screen"
     REGION = "region"
+    MONITOR = "monitor"
+    """Ein bestimmter Monitor (Feld ``monitor``, 1-basiert in der Reihenfolge des Systems)."""
+
+
+MAX_MONITORS = 16
 
 
 class Anchor(StrEnum):
@@ -117,6 +122,8 @@ class MouseClickAction(_ActionBase):
     """Ohne Koordinaten wird an der aktuellen Mausposition geklickt."""
     space: CoordSpace = CoordSpace.SCREEN
     clicks: int = Field(default=1, ge=1, le=100)
+    double_click: bool = False
+    """``True``: jeder der ``clicks`` Klicks ist ein Doppelklick."""
     hold_ms: int = Field(default=20, ge=0, le=60_000)
     interval_ms: int = Field(default=40, ge=0, le=10_000)
 
@@ -155,8 +162,12 @@ class ImageClickAction(_ActionBase):
     area: SearchArea = SearchArea.WINDOW
     region: tuple[int, int, int, int] | None = None
     """(x, y, Breite, Höhe) – bei ``area=region``; relativ zum Fenster-Client-Bereich."""
+    monitor: int = Field(default=1, ge=1, le=MAX_MONITORS)
+    """Bei ``area=monitor``: Nummer des Monitors (1 = erster Monitor des Systems)."""
     button: MouseButton | None = MouseButton.RIGHT
     """``None`` → nur Maus hinbewegen, nicht klicken."""
+    double_click: bool = False
+    """``True``: Doppelklick statt Einzelklick (benötigt ``button``)."""
     anchor: Anchor = Anchor.CENTER
     offset_x: int = 0
     offset_y: int = 0
@@ -173,6 +184,8 @@ class ImageClickAction(_ActionBase):
             raise ValueError(tr("area=region benötigt eine region (x, y, w, h)"))
         if self.region is not None and (self.region[2] <= 0 or self.region[3] <= 0):
             raise ValueError(tr("region muss positive Breite und Höhe haben"))
+        if self.double_click and self.button is None:
+            raise ValueError(tr("double_click benötigt eine Maustaste (button)"))
         return self
 
 

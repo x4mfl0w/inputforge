@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| **Version** | 0.1.0 (Schema-Version 1) |
+| **Version** | 0.1.0 (Schema-Version 2) |
 | **Status** | Entwurf / Alpha |
 | **Zielplattformen** | Windows 10/11 (64 Bit) · Linux mit X11-Sitzung (getestet: Linux Mint 22 / Cinnamon) |
 | **Sprache** | Python ≥ 3.11, Qt 6 (PySide6) |
@@ -119,7 +119,7 @@ Schritt).
 |---|---|---|
 | `key` | `keys` (Chord, z. B. `1`, `ctrl+c`, `1+2+3`), `mode` (`tap`/`down`/`up`), `hold_ms` (Std. 30) | `tap`: alle Tasten der Reihe nach drücken, `hold_ms` halten, in umgekehrter Reihenfolge loslassen. **Ein Trigger → mehrere Tasten gleichzeitig.** |
 | `type_text` | `text`, `key_delay_ms`, `hold_ms` | Tippt jedes Zeichen als eigenen Tastendruck. Die Zuordnung Zeichen → Taste folgt dem aktiven Tastaturlayout (`VkKeyScanW`). Nicht tippbare Zeichen werden mit Warnung übersprungen. |
-| `mouse_click` | `button` (`left/right/middle/x1/x2`), `x`,`y` (optional), `space` (`screen`/`window`), `clicks`, `hold_ms`, `interval_ms` | Bewegt optional die Maus, dann folgen `clicks` Klicks. Ohne x/y wird an der aktuellen Position geklickt. |
+| `mouse_click` | `button` (`left/right/middle/x1/x2`), `x`,`y` (optional), `space` (`screen`/`window`), `clicks`, `double_click`, `hold_ms`, `interval_ms` | Bewegt optional die Maus, dann folgen `clicks` Klicks. Ohne x/y wird an der aktuellen Position geklickt. Mit `double_click = true` ist jeder Klick ein Doppelklick (zwei Klicks mit 50 ms Abstand, deutlich unter der Doppelklickzeit des Systems); `interval_ms` gilt dann zwischen den Doppelklicks. Die UI bietet „Doppelklick links“ als eigene Tasten-Auswahl an. |
 | `mouse_move` | `x`,`y`, `space`, `relative` | Absolut: Cursor an die Position setzen. Relativ: Raw-Bewegung um dx/dy (Kamera). |
 | `delay` | `ms`, `random_ms` | Wartet `ms` plus eine Zufallszeit von 0…`random_ms`. |
 | `image_click` | siehe §3.4 | Bild suchen und anklicken (Pendant zu AHK `ImageSearch`). |
@@ -133,8 +133,10 @@ Schritt).
 | `image` | – | PNG, BMP oder JPG. Relative Pfade gelten relativ zur Profildatei (üblich: `assets/…`). |
 | `confidence` | 0.90 | Mindestähnlichkeit 0.5–1.0 (`TM_CCOEFF_NORMED`). |
 | `grayscale` | false | Vergleich in Graustufen. |
-| `area` | `window` | `window` = Client-Bereich des Zielfensters, `screen` = gesamter virtueller Desktop, `region` = (x, y, w, h) relativ zum Zielfenster bzw. zum Bildschirm, wenn kein Zielfenster gesetzt ist. |
+| `area` | `window` | `window` = Client-Bereich des Zielfensters, `screen` = gesamter virtueller Desktop (alle Monitore), `region` = (x, y, w, h) relativ zum Zielfenster bzw. zum Bildschirm, wenn kein Zielfenster gesetzt ist, `monitor` = nur der Monitor `monitor`. |
+| `monitor` | 1 | Bei `area = monitor`: Monitornummer 1–16 in der Reihenfolge des Systems (siehe §3.5). |
 | `button` | `right` | Klicktaste. `null` bewegt nur die Maus. |
+| `double_click` | false | Doppelklick statt Einzelklick (wie bei `mouse_click`). Erfordert `button`. |
 | `anchor` | `center` | Klickpunkt: Bildmitte oder obere linke Ecke. |
 | `offset_x/y` | 0 | Versatz zum Anker. |
 | `timeout_ms` | 0 | 0 = ein Suchversuch. Sonst wird alle `retry_interval_ms` erneut gesucht, bis der Timeout erreicht ist. |
@@ -150,13 +152,23 @@ verwendet eine Korrelation. Richtwerte: `*0` ≈ 0.99, `*50` ≈ 0.92, `*90` ≈
 Wert passend einstellen lässt.
 
 Fehlerfälle führen alle zu „nicht gefunden“ mit Policy-Anwendung: Bilddatei fehlt,
-Zielfenster fehlt, Suchbereich liegt außerhalb des Bildschirms.
+Zielfenster fehlt, Suchbereich liegt außerhalb des Bildschirms, gewählter Monitor ist nicht
+angeschlossen.
+
+Bei mehreren Monitoren nennt die Treffer-Meldung im Protokoll den Monitor, auf dem das Bild
+gefunden wurde (z. B. „… gefunden bei (2100, 300), Score 0.97 auf Monitor 2“).
 
 ### 3.5 Koordinaten
 
 - Alle Koordinaten sind **physische Pixel**. Der Prozess ist Per-Monitor-DPI-aware (V2).
 - `screen`: absolut auf dem virtuellen Desktop. Negative Werte sind bei Monitoren links bzw.
   oberhalb des Hauptmonitors möglich.
+- **Monitore:** Nummer 1…n in der Reihenfolge, die das System meldet (Windows:
+  `EnumDisplayMonitors`, X11: XRandR, beides über mss). Nummer 1 ist nicht zwingend der
+  Hauptmonitor. Die Nummern zeigen der Schritt-Dialog (Auflösung und Position), der
+  Bildschirm-Picker (gelbe Rahmen mit Nummer, Koordinaten relativ zum Monitor) und
+  `inputforge-cli monitors`. Ändert sich die Monitor-Anordnung, kann sich die Nummerierung
+  ändern.
 - `window`: relativ zur linken oberen Ecke des **Client-Bereichs** des Zielfensters, also
   ohne Titelleiste und Rahmen. Das ist robuster als AHK `WinGetPos`, weil es unabhängig von
   Fensterposition und Rahmen ist.
@@ -180,7 +192,7 @@ Zielfenster fehlt, Suchbereich liegt außerhalb des Bildschirms.
 | FR-U1 | Hauptfenster: Makroliste (aktivieren/deaktivieren per Checkbox, Drag & Drop-Sortierung, laufende Makros grün markiert), Editor-Tabs „Makro“ und „Profil-Einstellungen“, Protokoll. |
 | FR-U2 | Makro-Editor: Name, Trigger (Aufnahme per Tastendruck oder Maustaste, oder manuelle Eingabe), Passthrough, Wildcard, Modus mit kontextabhängigen Feldern und Erklärtext, Schrittliste (hinzufügen, bearbeiten, duplizieren, verschieben, Drag & Drop, deaktivieren, löschen), „Testen (3 s)“. |
 | FR-U3 | Schritt-Dialog je Aktionstyp, mit Validierung und klaren Fehlermeldungen. |
-| FR-U4 | **Bildschirm-Picker:** Countdown → eingefrorener Screenshot in physischen Pixeln → Punkt oder Rahmen wählen (Zoom per Mausrad). Das Zielfenster wird markiert, Bildschirm- und Fensterkoordinaten werden live angezeigt. Damit lassen sich Klickpositionen, Suchregionen und **Icon-Vorlagen** (Ausschneiden + Speichern als PNG in `assets/`) erfassen. |
+| FR-U4 | **Bildschirm-Picker:** Countdown → eingefrorener Screenshot in physischen Pixeln → Punkt oder Rahmen wählen (Zoom per Mausrad). Das Zielfenster wird markiert, bei mehreren Monitoren auch jeder Monitor samt Nummer. Bildschirm-, Monitor- und Fensterkoordinaten werden live angezeigt. Damit lassen sich Klickpositionen, Suchregionen und **Icon-Vorlagen** (Ausschneiden + Speichern als PNG in `assets/`) erfassen. |
 | FR-U5 | Bildsuche „Jetzt testen“: zeigt den besten Score und die Position, auch wenn der Score unter der Schwelle liegt. |
 | FR-U6 | Änderungen werden 400 ms nach der letzten Eingabe automatisch in die Engine übernommen (Debounce). Ungespeicherte Änderungen werden im Titel mit `*` angezeigt; beim Schließen und Wechseln wird nachgefragt. |
 | FR-U7 | Tray-Icon (grau = pausiert) mit Anzeigen, Hotkeys an/aus, Alle stoppen, Beenden. Schließen des Fensters minimiert in den Tray. |
@@ -197,6 +209,7 @@ inputforge [profil.json] [--minimized] [-v]      GUI
 inputforge-cli validate profil.json               Profil + Bildpfade prüfen
 inputforge-cli run profil.json                    Headless ausführen (Strg+C beendet)
 inputforge-cli keys                               Alle gültigen Tastennamen
+inputforge-cli monitors                           Erkannte Monitore (Nummer, Größe, Position)
 ```
 
 ---

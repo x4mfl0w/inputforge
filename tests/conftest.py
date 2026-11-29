@@ -118,11 +118,19 @@ class FakeWindows:
 
 
 class FakeGrabber:
-    """Liefert ein Ausschnitt eines festen virtuellen 'Bildschirms'."""
+    """Liefert ein Ausschnitt eines festen virtuellen 'Bildschirms'.
+
+    Der Bildschirm besteht aus zwei gleich breiten Monitoren nebeneinander.
+    """
 
     def __init__(self, screen: np.ndarray) -> None:
         self.screen = screen
         self.grabs: list[Rect | None] = []
+        h, w = screen.shape[:2]
+        self.monitor_rects = [Rect(0, 0, w // 2, h), Rect(w // 2, 0, w - w // 2, h)]
+
+    def monitors(self) -> list[Rect]:
+        return list(self.monitor_rects)
 
     def grab(self, rect: Rect | None = None) -> tuple[np.ndarray, Rect]:
         self.grabs.append(rect)

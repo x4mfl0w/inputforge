@@ -34,14 +34,20 @@ from inputforge.core.keys import parse_chord
 from inputforge.i18n import tr
 from inputforge.platform.base import InputBackend, Platform, Rect
 from inputforge.vision.matcher import Image, TemplateCache, find_template
+from inputforge.vision.screen import monitor_at
 
 log = logging.getLogger(__name__)
 
 MAX_NESTING = 8
+DOUBLE_CLICK_GAP_MS = 50
+"""Pause zwischen den beiden Klicks eines Doppelklicks – deutlich unter der
+Doppelklickzeit von Windows (500 ms) und X11/GTK (400 ms)."""
 
 
 class Grabber(Protocol):
     def grab(self, rect: Rect | None = None) -> tuple[Image, Rect]: ...
+
+    def monitors(self) -> list[Rect]: ...
 
 
 class StopRequested(Exception):
@@ -208,6 +214,12 @@ class MacroRun(threading.Thread):
         finally:
             self._button_up(button)
 
+    def _click_maybe_double(self, button: str, hold_ms: int, double: bool) -> None:
+        self._click(button, hold_ms)
+        if double:
+            self.sleep_ms(DOUBLE_CLICK_GAP_MS)
+            self._click(button, hold_ms)
+
     def _release_all(self) -> None:
         for k in reversed(self._held.keys[:]):
             try:
@@ -298,13 +310,24 @@ class MacroRun(threading.Thread):
         if a.x is not None and a.y is not None:
             self.backend.mouse_move(*self._resolve_point(a.x, a.y, a.space))
         for i in range(a.clicks):
-            self._click(a.button.value, a.hold_ms)
+            self._click_maybe_double(a.button.value, a.hold_ms, a.double_click)
             if i < a.clicks - 1:
                 self.sleep_ms(a.interval_ms)
 
     def _search_rect(self, a: ImageClickAction) -> Rect | None:
         if a.area is SearchArea.SCREEN:
             return None
+        if a.area is SearchArea.MONITOR:
+            monitors = self.ctx.grabber.monitors()
+            if a.monitor > len(monitors):
+                raise LookupError(
+                    tr(
+                        "Monitor {n} nicht vorhanden ({count} erkannt)",
+                        n=a.monitor,
+                        count=len(monitors),
+                    )
+                )
+            return monitors[a.monitor - 1]
         win = self._target_rect(required=False)
         if self.ctx.profile.settings.target_window and win is None:
             raise LookupError(
@@ -354,23 +377,28 @@ class MacroRun(threading.Thread):
         else:
             px, py = match.x, match.y
         sx, sy = origin.x + px + a.offset_x, origin.y + py + a.offset_y
+        message = tr(
+            "{name} gefunden bei ({x}, {y}), Score {score}",
+            name=path.name,
+            x=sx,
+            y=sy,
+            score=f"{match.score:.3f}",
+        )
+        monitors = self.ctx.grabber.monitors()
+        mon = monitor_at(monitors, origin.x + match.x, origin.y + match.y)
+        if len(monitors) > 1 and mon is not None:
+            message += tr(" auf Monitor {n}", n=mon)
         self.ctx.emit(
             EngineEvent(
                 EventKind.IMAGE_FOUND,
-                tr(
-                    "{name} gefunden bei ({x}, {y}), Score {score}",
-                    name=path.name,
-                    x=sx,
-                    y=sy,
-                    score=f"{match.score:.3f}",
-                ),
+                message,
                 self.macro.id,
                 logging.DEBUG,
             )
         )
         self.backend.mouse_move(sx, sy)
         if a.button is not None:
-            self._click(a.button.value, a.hold_ms)
+            self._click_maybe_double(a.button.value, a.hold_ms, a.double_click)
 
     def _image_missing(self, a: ImageClickAction, message: str) -> None:
         notify = a.notify_not_found and self.ctx.profile.settings.show_notifications

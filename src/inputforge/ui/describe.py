@@ -58,6 +58,20 @@ CLICK_LABELS: dict[MouseButton, str] = {
     MouseButton.X2: N_("Maus-5-Klick"),
 }
 
+DOUBLE_CLICK_LABELS: dict[MouseButton, str] = {
+    MouseButton.LEFT: N_("Doppelklick links"),
+    MouseButton.RIGHT: N_("Doppelklick rechts"),
+    MouseButton.MIDDLE: N_("Doppelklick Mitte"),
+    MouseButton.X1: N_("Maus-4-Doppelklick"),
+    MouseButton.X2: N_("Maus-5-Doppelklick"),
+}
+
+
+def click_label(button: MouseButton, double: bool = False) -> str:
+    """Übersetzte Bezeichnung eines (Doppel-)Klicks, z. B. „Doppelklick links“."""
+    return tr(DOUBLE_CLICK_LABELS[button] if double else CLICK_LABELS[button])
+
+
 SPACE_LABELS: dict[CoordSpace, str] = {
     CoordSpace.SCREEN: N_("Bildschirm (absolut)"),
     CoordSpace.WINDOW: N_("Zielfenster (relativ)"),
@@ -67,6 +81,7 @@ AREA_LABELS: dict[SearchArea, str] = {
     SearchArea.WINDOW: N_("Zielfenster"),
     SearchArea.SCREEN: N_("Ganzer Bildschirm"),
     SearchArea.REGION: N_("Bereich im Fenster"),
+    SearchArea.MONITOR: N_("Bestimmter Monitor"),
 }
 
 ANCHOR_LABELS: dict[Anchor, str] = {
@@ -95,14 +110,14 @@ def describe(action: object, profile: Profile | None = None) -> str:
                 text = tr("Lasse {keys} los", keys=k.upper())
         case TypeTextAction(text=t):
             text = tr('Tippe "{text}"', text=t)
-        case MouseClickAction(button=b, x=x, y=y, space=s, clicks=c):
+        case MouseClickAction(button=b, x=x, y=y, space=s, clicks=c, double_click=d):
             where = (
                 tr(" bei ({x}, {y}) [{space}]", x=x, y=y, space=_space(s))
                 if x is not None
                 else tr(" an Mausposition")
             )
             times = f" {c}×" if c > 1 else ""
-            text = f"{tr(CLICK_LABELS[b])}{times}{where}"
+            text = f"{click_label(b, d)}{times}{where}"
         case MouseMoveAction(x=x, y=y, relative=True):
             text = tr("Maus um ({x}, {y}) bewegen", x=f"{x:+d}", y=f"{y:+d}")
         case MouseMoveAction(x=x, y=y, space=s):
@@ -111,11 +126,15 @@ def describe(action: object, profile: Profile | None = None) -> str:
             text = tr("Warte {ms} ms", ms=ms)
             if r:
                 text += tr(" (+0–{ms} ms zufällig)", ms=r)
-        case ImageClickAction(image=img, confidence=c, button=b, timeout_ms=t):
-            act = tr(CLICK_LABELS[b]) if b is not None else tr("Maus hin")
+        case ImageClickAction(
+            image=img, confidence=c, button=b, double_click=d, timeout_ms=t, area=area, monitor=n
+        ):
+            act = click_label(b, d) if b is not None else tr("Maus hin")
             wait = tr(", warte bis {ms} ms", ms=t) if t else ""
             text = tr("Suche {image} (≥{conf}) → {action}", image=img, conf=f"{c:.2f}", action=act)
             text += wait
+            if area is SearchArea.MONITOR:
+                text += tr(" [Monitor {n}]", n=n)
         case ActivateWindowAction(title=t):
             text = tr('Aktiviere Fenster "{title}"', title=t or tr("<Zielfenster>"))
         case RunMacroAction(macro_id=mid):

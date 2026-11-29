@@ -93,3 +93,29 @@ def test_profile_default_empty(window):
     window._set_profile(Profile(), None)
     assert window.macro_list.count() == 0
     assert not window.editor.isEnabled()
+
+
+def test_double_click_and_monitor_choices(window):
+    from inputforge.config.models import ImageClickAction, MouseButton, MouseClickAction, SearchArea
+    from inputforge.ui.step_dialog import StepDialog
+
+    window._add_macro()
+    ctx = window._editor_context()
+    dlg = StepDialog("mouse_click", MouseClickAction(double_click=True), ctx, window)
+    dlg._accept()
+    assert dlg.result_action.button is MouseButton.LEFT and dlg.result_action.double_click
+    assert "Doppelklick" in describe(dlg.result_action) or "Double" in describe(dlg.result_action)
+
+    # Doppelklick mit anderer Taste bleibt beim Bearbeiten erhalten.
+    action = ImageClickAction(
+        image="x.png",
+        button=MouseButton.RIGHT,
+        double_click=True,
+        area=SearchArea.MONITOR,
+        monitor=7,
+    )
+    dlg = StepDialog("image_click", action, ctx, window)
+    dlg._accept()
+    res = dlg.result_action
+    assert res.button is MouseButton.RIGHT and res.double_click
+    assert res.area is SearchArea.MONITOR and res.monitor == 7

@@ -13,6 +13,7 @@ import numpy as np
 from PySide6.QtCore import QPointF, QRectF, Qt, QTimer
 from PySide6.QtGui import (
     QColor,
+    QFont,
     QImage,
     QKeyEvent,
     QMouseEvent,
@@ -28,6 +29,7 @@ from PySide6.QtWidgets import (
     QGraphicsPixmapItem,
     QGraphicsRectItem,
     QGraphicsScene,
+    QGraphicsSimpleTextItem,
     QGraphicsView,
     QLabel,
     QVBoxLayout,
@@ -37,7 +39,7 @@ from PySide6.QtWidgets import (
 from inputforge.i18n import tr
 from inputforge.platform.base import Rect, WindowManager
 from inputforge.vision.matcher import Image
-from inputforge.vision.screen import ScreenGrabber
+from inputforge.vision.screen import ScreenGrabber, monitor_at
 
 
 @dataclass(frozen=True, slots=True)
@@ -109,7 +111,14 @@ class _View(QGraphicsView):
 
 
 class PickerDialog(QDialog):
-    def __init__(self, shot: Image, origin: Rect, window: Rect | None, mode: str) -> None:
+    def __init__(
+        self,
+        shot: Image,
+        origin: Rect,
+        window: Rect | None,
+        mode: str,
+        monitors: list[Rect] | None = None,
+    ) -> None:
         super().__init__(
             None, Qt.WindowType.FramelessWindowHint | Qt.WindowType.WindowStaysOnTopHint
         )
@@ -117,11 +126,14 @@ class PickerDialog(QDialog):
         self.shot = shot
         self.origin = origin
         self.target_rect = window
+        self.monitors = monitors or []
         self.result_value: PickResult | None = None
 
         self.scene = QGraphicsScene(self)
         self.pix = QGraphicsPixmapItem(QPixmap.fromImage(bgr_to_qimage(shot)))
         self.scene.addItem(self.pix)
+        if len(self.monitors) > 1:
+            self._add_monitor_frames(origin)
         if window is not None:
             wr = QGraphicsRectItem(window.x - origin.x, window.y - origin.y, window.w, window.h)
             wr.setPen(QPen(QColor("#2d7ff9"), 2, Qt.PenStyle.DashLine))
@@ -149,6 +161,22 @@ class PickerDialog(QDialog):
         lay.addWidget(self.info)
         lay.addWidget(self.view, 1)
 
+    def _add_monitor_frames(self, origin: Rect) -> None:
+        """Monitorgrenzen samt Nummer einzeichnen (gleiche Nummern wie ``area=monitor``)."""
+        font = QFont()
+        font.setPixelSize(48)
+        font.setBold(True)
+        for i, m in enumerate(self.monitors, 1):
+            frame = QGraphicsRectItem(m.x - origin.x, m.y - origin.y, m.w, m.h)
+            frame.setPen(QPen(QColor("#ffd166"), 3))
+            self.scene.addItem(frame)
+            label = QGraphicsSimpleTextItem(str(i))
+            label.setFont(font)
+            label.setBrush(QColor("#ffd166"))
+            label.setPen(QPen(QColor("#222"), 2))
+            label.setPos(m.x - origin.x + 16, m.y - origin.y + 8)
+            self.scene.addItem(label)
+
     def showEvent(self, ev: QShowEvent) -> None:
         super().showEvent(ev)
         self.view.fitInView(self.pix, Qt.AspectRatioMode.KeepAspectRatio)
@@ -166,7 +194,13 @@ class PickerDialog(QDialog):
             rel = tr(
                 "  ·  Fenster: ({x}, {y})", x=sx - self.target_rect.x, y=sy - self.target_rect.y
             )
-        self.info.setText(tr("Bildschirm: ({x}, {y})", x=sx, y=sy) + f"{rel}  ·  {self._hint}")
+        mon = ""
+        if len(self.monitors) > 1:
+            n = monitor_at(self.monitors, sx, sy)
+            if n is not None:
+                m = self.monitors[n - 1]
+                mon = tr("  ·  Monitor {n}: ({x}, {y})", n=n, x=sx - m.x, y=sy - m.y)
+        self.info.setText(tr("Bildschirm: ({x}, {y})", x=sx, y=sy) + f"{mon}{rel}  ·  {self._hint}")
 
     def finish(self, scene_rect: QRectF) -> None:
         h, w = self.shot.shape[:2]
@@ -201,11 +235,13 @@ def pick_from_screen(
         _Countdown(delay_s).exec()
         handle = windows.find(target_title) if target_title else None
         window_rect = windows.client_rect(handle) if handle is not None else None
-        shot, origin = ScreenGrabber().grab()
+        grabber = ScreenGrabber()
+        shot, origin = grabber.grab()
+        monitors = grabber.monitors()
     finally:
         for w, opacity in faded:
             w.setWindowOpacity(opacity)
-    dlg = PickerDialog(shot, origin, window_rect, mode)
+    dlg = PickerDialog(shot, origin, window_rect, mode, monitors)
     # Auf den gesamten virtuellen Desktop legen (logische Koordinaten des Qt-Desktops).
     vgeo = QApplication.primaryScreen().virtualGeometry()
     dlg.setGeometry(vgeo)

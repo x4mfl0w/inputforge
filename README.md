@@ -11,7 +11,8 @@ replacement for hand-written AutoHotkey scripts. Runs on **Windows** and **Linux
 - **Game-ready:** on Windows, `SendInput` with scancodes and low-level hooks, like AHK.
   On Linux, XTest/XRecord without root, for native games and Wine/Proton.
 - **Image search:** find icons on screen and click them. Templates can be captured directly
-  in the app, and the match score can be tested live. Transparency is supported.
+  in the app, and the match score can be tested live. Transparency is supported. With
+  several monitors, the search can be limited to one monitor.
 - **Loops:** toggle (on/off), while held, N times or for a fixed duration, each with an
   interval.
 - **Multi-binding:** one key triggers several macros or keys at once (`1+2+3`).
@@ -111,6 +112,8 @@ script maps to InputForge is described in [`docs/SPEC.md` §7](docs/SPEC.md#7-ah
 |---|---|
 | Press 3 every 500 ms, F3 toggles | Mode *Loop – toggle*, pause 500 ms, step *Key* `3` |
 | Spam left click while mouse 4 is held | Trigger `xbutton1`, mode *Loop – while held*, pause 50 ms, step *Mouse click* |
+| Double-click an icon | *Find image & click*, click = *Double left click* |
+| Search only on the second monitor | *Find image & click*, search area *Specific monitor* → monitor 2 |
 | A potion every 2 s for 10 s | Mode *Loop – N times / duration*, duration 10 s, pause 2000 ms |
 | F1 presses 1, 2, 3, 4 in sequence | four *Key* steps or *Type text* "1234" |
 | F1 presses 1 and 2 simultaneously | step *Key* `1+2` |
@@ -123,6 +126,7 @@ script maps to InputForge is described in [`docs/SPEC.md` §7](docs/SPEC.md#7-ah
 inputforge-cli validate profile.json    # check profile and image paths (exit code 1 on error)
 inputforge-cli run profile.json         # run without UI (Ctrl+C stops)
 inputforge-cli keys                     # list all key names
+inputforge-cli monitors                 # list detected monitors (number, size, position)
 ```
 
 ## Development

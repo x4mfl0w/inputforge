@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import logging
 import time
 from collections.abc import Callable
 from dataclasses import dataclass
@@ -46,6 +47,7 @@ from inputforge.ui.describe import (
     ANCHOR_LABELS,
     AREA_LABELS,
     BUTTON_LABELS,
+    DOUBLE_CLICK_LABELS,
     NOT_FOUND_LABELS,
     SPACE_LABELS,
 )
@@ -53,6 +55,10 @@ from inputforge.ui.picker import bgr_to_qimage, pick_from_screen
 from inputforge.ui.widgets import HotkeyEdit, ms_spin
 from inputforge.vision.matcher import find_template, load_template
 from inputforge.vision.screen import ScreenGrabber
+
+log = logging.getLogger(__name__)
+
+_DOUBLE = ":double"
 
 
 @dataclass
@@ -80,6 +86,36 @@ def _combo(items: dict[Any, str], current: Any) -> QComboBox:
     idx = c.findData(current)
     c.setCurrentIndex(max(idx, 0))
     return c
+
+
+def _click_combo(button: MouseButton | None, double: bool, *, allow_none: bool) -> QComboBox:
+    """Tasten-Auswahl inkl. „Doppelklick links“. Daten: ``"left"``, ``"left:double"``, ``""``."""
+    items: dict[str, str] = {}
+    if allow_none:
+        items[""] = N_("Nicht klicken (nur Maus hinbewegen)")
+    for btn, label in BUTTON_LABELS.items():
+        items[btn.value] = label
+        # Doppelklick wird für links angeboten; bei anderen Tasten nur, wenn das Profil ihn
+        # bereits nutzt (sonst ginge die Einstellung beim Bearbeiten verloren).
+        if btn is MouseButton.LEFT or (btn is button and double):
+            items[btn.value + _DOUBLE] = DOUBLE_CLICK_LABELS[btn]
+    current = "" if button is None else button.value + (_DOUBLE if double else "")
+    return _combo(items, current)
+
+
+def _parse_click(data: str) -> tuple[MouseButton | None, bool]:
+    if not data:
+        return None, False
+    double = data.endswith(_DOUBLE)
+    return MouseButton(data.removesuffix(_DOUBLE)), double
+
+
+def _detect_monitors() -> list[Rect]:
+    try:
+        return ScreenGrabber().monitors()
+    except Exception:  # kein Display, mss-Fehler …
+        log.exception("Monitore konnten nicht ermittelt werden")
+        return []
 
 
 def _spin(lo: int, hi: int, val: int) -> QSpinBox:
@@ -230,7 +266,7 @@ class StepDialog(QDialog):
 
     def _build_mouse_click(self) -> None:
         a = self.action
-        button = _combo(BUTTON_LABELS, a.button)
+        button = _click_combo(a.button, a.double_click, allow_none=False)
         self.form.addRow(tr("Taste"), button)
         self._coords_row(a.x, a.y, a.space, optional=True)
         clicks = _spin(1, 100, a.clicks)
@@ -241,7 +277,8 @@ class StepDialog(QDialog):
         self.form.addRow(tr("Anzahl Klicks"), clicks)
         self.form.addRow(tr("Haltedauer"), hold)
         self.form.addRow(tr("Pause zwischen Klicks"), interval)
-        self._bind("button", button.currentData)
+        self._bind("button", lambda: _parse_click(button.currentData())[0])
+        self._bind("double_click", lambda: _parse_click(button.currentData())[1])
         self._bind("x", lambda: None if self.use_pos.isChecked() else self.pos_x.value())
         self._bind("y", lambda: None if self.use_pos.isChecked() else self.pos_y.value())
         self._bind("space", self.space.currentData)
@@ -354,10 +391,26 @@ class StepDialog(QDialog):
         )
         region_w.setEnabled(a.area == SearchArea.REGION)
 
-        buttons: dict[MouseButton | None, str] = {None: N_("Nicht klicken (nur Maus hinbewegen)")}
-        for btn, label in BUTTON_LABELS.items():
-            buttons[btn] = label
-        button = _combo(buttons, a.button)
+        self.monitor = QComboBox()
+        monitors = _detect_monitors()
+        for i, m in enumerate(monitors, 1):
+            self.monitor.addItem(
+                tr("Monitor {n}: {w}×{h} bei ({x}, {y})", n=i, w=m.w, h=m.h, x=m.x, y=m.y),
+                i,
+            )
+        if a.monitor > len(monitors):
+            self.monitor.addItem(tr("Monitor {n} (nicht erkannt)", n=a.monitor), a.monitor)
+        self.monitor.setCurrentIndex(max(self.monitor.findData(a.monitor), 0))
+        self.monitor.setToolTip(
+            tr("Die Monitornummern erscheinen auch als gelbe Rahmen im Bildschirm-Picker.")
+        )
+        self.form.addRow(tr("Monitor"), self.monitor)
+        self.area.currentIndexChanged.connect(
+            lambda: self.monitor.setEnabled(self.area.currentData() == SearchArea.MONITOR)
+        )
+        self.monitor.setEnabled(a.area == SearchArea.MONITOR)
+
+        button = _click_combo(a.button, a.double_click, allow_none=True)
         self.form.addRow(tr("Klick"), button)
         anchor = _combo(ANCHOR_LABELS, a.anchor)
         self.form.addRow(tr("Klickpunkt"), anchor)
@@ -405,7 +458,9 @@ class StepDialog(QDialog):
                 else None
             ),
         )
-        self._bind("button", button.currentData)
+        self._bind("monitor", lambda: int(self.monitor.currentData() or 1))
+        self._bind("button", lambda: _parse_click(button.currentData())[0])
+        self._bind("double_click", lambda: _parse_click(button.currentData())[1])
         self._bind("anchor", anchor.currentData)
         self._bind("offset_x", ox.value)
         self._bind("offset_y", oy.value)
@@ -494,22 +549,40 @@ class StepDialog(QDialog):
             wm = self.ctx.platform.windows
             title = self.ctx.profile.settings.target_window
             area = self.area.currentData()
-            if area != SearchArea.SCREEN and title:
-                h = wm.find(title)
+            grabber = ScreenGrabber()
+            if area == SearchArea.MONITOR:
+                monitors = grabber.monitors()
+                n = int(self.monitor.currentData() or 1)
+                if n > len(monitors):
+                    raise LookupError(
+                        tr(
+                            "Monitor {n} nicht vorhanden ({count} erkannt)",
+                            n=n,
+                            count=len(monitors),
+                        )
+                    )
+                rect = monitors[n - 1]
+            elif area != SearchArea.SCREEN:
+                h = wm.find(title) if title else None
                 rect = wm.client_rect(h) if h is not None else None
-                if area == SearchArea.REGION and rect is not None:
+                if area == SearchArea.REGION:
+                    # Wie zur Laufzeit: relativ zum Zielfenster, ohne Zielfenster absolut.
+                    ox, oy = (rect.x, rect.y) if rect is not None else (0, 0)
                     rect = Rect(
-                        rect.x + self.rx.value(),
-                        rect.y + self.ry.value(),
+                        ox + self.rx.value(),
+                        oy + self.ry.value(),
                         self.rw.value(),
                         self.rh.value(),
                     )
-            shot, origin = ScreenGrabber().grab(rect)
+            shot, origin = grabber.grab(rect)
             res_holder["shot"], res_holder["origin"] = shot, origin
 
         self.setWindowOpacity(0.0)
         try:
             grab_after_countdown()
+        except (LookupError, ValueError) as exc:
+            self.test_result.setText(f"❌ {exc}")
+            return
         finally:
             self.setWindowOpacity(1.0)
         shot, origin = res_holder["shot"], res_holder["origin"]

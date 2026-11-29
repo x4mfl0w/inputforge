@@ -31,7 +31,10 @@ def _migrate(data: dict[str, Any]) -> dict[str, Any]:
                 supported=SCHEMA_VERSION,
             )
         )
-    # Zukünftige Migrationen: if version < 2: ...; data["schema_version"] = 2
+    if version < 2:
+        # v2: Doppelklick (``double_click``) und Monitor-Suche (``area=monitor``, ``monitor``).
+        # Beide Felder haben Standardwerte – alte Profile bleiben unverändert gültig.
+        data["schema_version"] = 2
     return data
 
 

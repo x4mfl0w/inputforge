@@ -4,6 +4,7 @@ import pytest
 from pydantic import ValidationError
 
 from inputforge.config.models import (
+    SCHEMA_VERSION,
     DelayAction,
     ImageClickAction,
     KeyAction,
@@ -55,6 +56,10 @@ def test_validation_errors():
         Macro(triggers=["ctrl+"])
     with pytest.raises(ValidationError):
         ImageClickAction(image="x.png", area=SearchArea.REGION)
+    with pytest.raises(ValidationError):
+        ImageClickAction(image="x.png", button=None, double_click=True)
+    with pytest.raises(ValidationError):
+        ImageClickAction(image="x.png", area=SearchArea.MONITOR, monitor=0)
     with pytest.raises(ValidationError):
         Profile(macros=[Macro(steps=[RunMacroAction(macro_id="missing")])])
 
@@ -110,3 +115,17 @@ def test_cli_quickstart_example_is_valid():
             if s.type == "run_macro":
                 assert s.macro_id in ids
     assert {m.mode for m in p.macros} == {"once", "toggle", "hold", "repeat"}
+
+
+def test_migrate_v1_profile(tmp_path):
+    path = tmp_path / "old.json"
+    data = {
+        "schema_version": 1,
+        "macros": [{"steps": [{"type": "mouse_click"}, {"type": "image_click", "image": "a.png"}]}],
+    }
+    path.write_text(json.dumps(data), encoding="utf-8")
+    p = load_profile(path)
+    assert p.schema_version == SCHEMA_VERSION == 2
+    click, image = p.macros[0].steps
+    assert click.double_click is False
+    assert image.double_click is False and image.area is SearchArea.WINDOW
