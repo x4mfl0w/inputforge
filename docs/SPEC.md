@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| **Version** | 0.2.0 (Schema-Version 2) |
+| **Version** | 0.2.0 (Schema-Version 3) |
 | **Status** | Entwurf / Alpha |
 | **Zielplattformen** | Windows 10/11 (64 Bit) · Linux mit X11-Sitzung (getestet: Linux Mint 22 / Cinnamon) |
 | **Sprache** | Python ≥ 3.11, Qt 6 (PySide6) |
@@ -81,6 +81,7 @@ kommen Schleifen (Toggle, Halten, Anzahl/Dauer), Mehrfachbelegung, Notaus und Pr
 | FR-T13 | **Gehaltene Modifier neutralisieren:** Unterdrückt wird nur die Haupttaste eines Triggers – Strg/Alt/Shift/Win des Nutzers sind beim Spiel bereits angekommen. Damit z. B. bei Trigger `ctrl+f1` ein getipptes `w` nicht als Strg+W ankommt, lässt der Runner vor `key` (Art „Drücken & loslassen“), `type_text`, `mouse_click` und dem Klick von `image_click` alle physisch gehaltenen Modifier per Software los und drückt sie danach wieder, sofern der Nutzer sie noch hält (wie `Send` in AHK). Bei Alt/Win wird vor dem Loslassen und nach dem Wiederdrücken ein wirkungsloser Masken-Tastendruck gesendet (Windows: VK `0xE8`, X11: freier Keycode), damit kein Fenster- bzw. Startmenü aufgeht. Lässt der Nutzer einen wiederhergestellten Modifier los, wird er zur Sicherheit ein weiteres Mal gelöst (X11 meldet das Loslassen um 30 ms verzögert). `key` mit Art „nur drücken/loslassen“ und `mouse_move` bleiben unverändert. Umsetzung: `core/modifiers.py`. |
 | FR-T8 | **Eigene Eingaben** lösen niemals Trigger aus. Windows: Erkennung über `dwExtraInfo = 0x1F0F1F0F`. Linux: Jede selbst gesendete Taste wird vorgemerkt und ihr Echo im Hook verworfen (Verfall nach 1 s). Synthetische Eingaben anderer Programme werden wie echte behandelt. |
 | FR-T9 | **Fokusbindung:** Ist `require_window_focus` gesetzt, lösen Trigger nur aus, wenn der Titel des Vordergrundfensters `target_window` enthält (Groß-/Kleinschreibung egal). Andernfalls wird die Taste unverändert durchgereicht. |
+| FR-T14 | **Stopp bei Fokusverlust:** Ist `stop_on_focus_loss` gesetzt (und `target_window` nicht leer), prüft ein eigener Thread der Engine alle 100 ms, ob das Zielfenster noch im Vordergrund ist – nur solange Makros laufen, beim Start eines Laufs sofort. Wechselt der Fokus vom Zielfenster weg (z. B. Alt+Tab), werden **alle** laufenden Makros gestoppt, auch Schleifen (`toggle`/`hold`/`repeat`); gehaltene Tasten und Maustasten werden dabei losgelassen. Ausgewertet wird nur der Übergang „vorne → nicht vorne“: Läufe, die ohne Fokus des Zielfensters gestartet wurden (z. B. „Test“-Button), laufen weiter, bis das Zielfenster einmal vorne war und den Fokus wieder verliert. Unabhängig von `require_window_focus`. |
 | FR-T10 | **Notaus** (`stop_all_hotkey`, Standard `ctrl+f12`) stoppt alle Läufe. Es wirkt auch im pausierten Zustand und wird immer unterdrückt. |
 | FR-T11 | **Scharf/Pause** (`arm_toggle_hotkey`, Standard `ctrl+pause`) schaltet die Hotkey-Auswertung um. Beim Pausieren werden alle Läufe gestoppt. |
 | FR-T12 | Während der Hotkey-Aufnahme in der UI ist die Engine pausiert, damit bestehende Hotkeys nicht feuern. |
@@ -265,6 +266,7 @@ src/inputforge/
 | GUI | Qt-Eventloop, Bearbeitung | Hält das *editierbare* Profil. Die Engine erhält bei jeder Übernahme eine **tiefe Kopie**. |
 | Hook | Windows: `WH_KEYBOARD_LL`/`WH_MOUSE_LL` + Message-Loop. Linux: XRecord-Thread | `handle_input` muss in deutlich unter 1 ms zurückkehren. Windows entfernt Hooks, die länger als `LowLevelHooksTimeout` (~1 s) brauchen. Keine Bildschirmaufnahme und kein I/O im Hook. |
 | MacroRun (n) | ein Thread je laufendem Makro | Mehrere Makros laufen parallel. Wartezeiten über `Event.wait` (unterbrechbar). |
+| Fokuswächter | FR-T14: Vordergrundfenster abfragen, Läufe stoppen | Fragt nur bei aktivierter Option und laufenden Makros ab; `_fire` weckt ihn per `Event`. Stoppt Läufe nur per `request_stop` (blockiert nicht). |
 | Events | Engine → UI | über `EventBridge.received` (Qt queued connection). |
 
 Die Engine schützt Läufe und Halte-Zuordnungen mit einem `RLock`. `mss` wird je Thread
@@ -386,6 +388,7 @@ deshalb auch auf QWERTZ die Taste mit der Aufschrift Y, wie bei AHK.
 | `Click, 950, 590` | `mouse_click` x=950 y=590 |
 | `RunBuffs()` aus F2 | `run_macro` → Buffs |
 | `#IfWinActive` | `require_window_focus` |
+| `IfWinNotActive` → Loop abbrechen | `stop_on_focus_loss` |
 | `*F1::` | `wildcard = true` |
 | `~F1::` | `passthrough = true` |
 | `SetTimer`/Loop-Hotkeys | Modus `toggle`/`repeat` + `interval_ms` |
@@ -429,7 +432,7 @@ Das vollständig übersetzte Skript liegt in `examples/grim_dawn/grim_dawn.json`
 | Ebene | Inhalt |
 |---|---|
 | Unit | `keys` (Parser, Matching), `models` (Validierung, Roundtrip, Migration), `matcher` (exakt, Rauschen, Graustufen, Alpha-Maske, Unicode-Pfade) |
-| Engine | Fake-Backend, -Hook, -Fenster und -Grabber: alle Modi, Unterdrückung, Autorepeat, Modifier, Mehrfachbelegung, Chords, Notaus, Scharf, Fokus, Verschachtelung/Rekursion, Loslassen gehaltener Tasten, Fensterkoordinaten, Bildsuche inkl. Policies |
+| Engine | Fake-Backend, -Hook, -Fenster und -Grabber: alle Modi, Unterdrückung, Autorepeat, Modifier, Mehrfachbelegung, Chords, Notaus, Scharf, Fokus, Stopp bei Fokusverlust, Verschachtelung/Rekursion, Loslassen gehaltener Tasten, Fensterkoordinaten, Bildsuche inkl. Policies |
 | UI | Offscreen-Smoke-Tests: jeder Dialogtyp, Editieren und Speichern, Beispielprofil |
 | Windows | ABI-Größen der ctypes-Strukturen, Scancodes, Hook-Lebenszyklus, Fenster-API (nur Windows-CI) |
 | Linux/X11 | Unit: Echo-Filter, Autorepeat-Entprellung, Keymap, Maustasten. Integration auf Xvfb (`INPUTFORGE_X11_TESTS=1`): Senden → kein Selbstauslösen, `xdotool` → erkannt, Mausposition. **Niemals auf dem eigenen Desktop ausführen.** |

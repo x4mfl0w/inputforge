@@ -125,7 +125,17 @@ def test_migrate_v1_profile(tmp_path):
     }
     path.write_text(json.dumps(data), encoding="utf-8")
     p = load_profile(path)
-    assert p.schema_version == SCHEMA_VERSION == 2
+    assert p.schema_version == SCHEMA_VERSION == 3
     click, image = p.macros[0].steps
     assert click.double_click is False
     assert image.double_click is False and image.area is SearchArea.WINDOW
+    assert p.settings.stop_on_focus_loss is False
+
+
+def test_migrate_v2_profile(tmp_path):
+    path = tmp_path / "v2.json"
+    data = {"schema_version": 2, "settings": {"target_window": "Grim Dawn"}}
+    path.write_text(json.dumps(data), encoding="utf-8")
+    p = load_profile(path)
+    assert p.schema_version == SCHEMA_VERSION
+    assert p.settings.stop_on_focus_loss is False

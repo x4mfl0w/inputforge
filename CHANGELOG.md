@@ -6,6 +6,13 @@ Alle relevanten Änderungen an diesem Projekt. Format nach
 
 ## [Unreleased]
 
+### Hinzugefügt
+- Stopp bei Fokusverlust: Mit der neuen Profiloption „Laufende Makros stoppen, wenn das
+  Zielfenster den Fokus verliert“ (`stop_on_focus_loss`) beendet InputForge alle laufenden
+  Makros – auch Schleifen – und lässt gehaltene Tasten los, sobald das Zielfenster nicht mehr
+  im Vordergrund ist (z. B. nach Alt+Tab). Profil-Schema-Version 3; ältere Profile werden
+  automatisch übernommen (Option aus).
+
 ## [0.2.0] – 2026-11-29
 
 ### Hinzugefügt

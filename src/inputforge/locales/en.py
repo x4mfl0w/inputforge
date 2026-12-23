@@ -205,6 +205,15 @@ CATALOG: dict[str, str] = {
     "Hotkeys nur auslösen, wenn das Zielfenster aktiv ist": (
         "Only fire hotkeys while the target window is active"
     ),
+    "Laufende Makros stoppen, wenn das Zielfenster den Fokus verliert": (
+        "Stop running macros when the target window loses focus"
+    ),
+    "Beendet auch Schleifen und lässt gehaltene Tasten los, z. B. beim Alt+Tab.": (
+        "Also ends loops and releases held keys, e.g. on Alt+Tab."
+    ),
+    "Zielfenster hat den Fokus verloren – Makros gestoppt": (
+        "Target window lost focus – macros stopped"
+    ),
     "Notaus (alle stoppen)": "Emergency stop (stop all)",
     "Hotkeys an/aus": "Hotkeys on/off",
     "Einblendungen anzeigen (z. B. „NICHT GEFUNDEN“)": "Show notifications (e.g. “NOT FOUND”)",

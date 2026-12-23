@@ -21,6 +21,9 @@ log = logging.getLogger(__name__)
 
 _NO_UP_EVENT = frozenset({"wheelup", "wheeldown"})
 
+FOCUS_POLL_S = 0.1
+"""Abfrageintervall der Fokusüberwachung (FR-T14), nur solange Makros laufen."""
+
 
 @dataclass(frozen=True, slots=True)
 class Binding:
@@ -58,6 +61,10 @@ class Engine:
         self.modifiers = PhysicalModifiers(platform.backend)
         self._armed = True
         self._hook_running = False
+        self.focus_poll_s = FOCUS_POLL_S
+        self._watch_stop = threading.Event()
+        self._watch_wake = threading.Event()
+        self._watcher: threading.Thread | None = None
 
     # ------------------------------------------------------------------ öffentlich
     @property
@@ -102,9 +109,11 @@ class Engine:
     def start(self) -> None:
         self.platform.hook.start(self.handle_input, mouse=self.needs_mouse_hook())
         self._hook_running = True
+        self._start_focus_watch()
         self._emit(EventKind.LOG, tr("Hotkeys aktiv ({n} Bindungen)", n=len(self._bindings)))
 
     def shutdown(self) -> None:
+        self._stop_focus_watch()
         self.stop_all()
         self.platform.hook.stop()
         self._hook_running = False
@@ -203,7 +212,62 @@ class Engine:
         s = self._profile.settings
         if not s.require_window_focus or not s.target_window:
             return True
-        return s.target_window.lower() in self.platform.windows.foreground_title().lower()
+        return self._target_focused(s.target_window)
+
+    def _target_focused(self, target: str) -> bool:
+        return target.lower() in self.platform.windows.foreground_title().lower()
+
+    # ------------------------------------------------------------------ Fokusüberwachung
+    def _start_focus_watch(self) -> None:
+        if self._watcher is not None and self._watcher.is_alive():
+            return
+        self._watch_stop.clear()
+        self._watcher = threading.Thread(
+            target=self._focus_watch_loop, name="focus-watch", daemon=True
+        )
+        self._watcher.start()
+
+    def _stop_focus_watch(self) -> None:
+        self._watch_stop.set()
+        self._watch_wake.set()
+        if self._watcher is not None:
+            self._watcher.join(2.0)
+            self._watcher = None
+
+    def _focus_watch_loop(self) -> None:
+        """FR-T14: Läufe stoppen, sobald das Zielfenster den Fokus *verliert*.
+
+        Reagiert nur auf den Übergang „Zielfenster vorne → nicht vorne“. Läufe, die ohne
+        Fokus gestartet wurden (z. B. „Test“-Button im InputForge-Fenster), laufen weiter,
+        bis das Zielfenster einmal vorne war und den Fokus wieder abgibt.
+        """
+        was_focused: bool | None = None
+        while True:
+            # Neuer Lauf weckt sofort (``_fire``), damit der Fokus beim Start erfasst wird.
+            self._watch_wake.wait(self.focus_poll_s)
+            self._watch_wake.clear()
+            if self._watch_stop.is_set():
+                return
+            s = self._profile.settings
+            with self._lock:
+                runs = list(self._runs.values())
+            if not s.stop_on_focus_loss or not s.target_window or not runs:
+                was_focused = None
+                continue
+            try:
+                focused = self._target_focused(s.target_window)
+            except Exception:
+                log.exception("Vordergrundfenster nicht ermittelbar")
+                continue
+            if was_focused and not focused:
+                self._emit(
+                    EventKind.LOG,
+                    tr("Zielfenster hat den Fokus verloren – Makros gestoppt"),
+                    notify=True,
+                )
+                for r in runs:
+                    r.request_stop()
+            was_focused = focused
 
     # ------------------------------------------------------------------ Ausführung
     def _fire(self, macro: Macro, key: str | None) -> None:
@@ -229,6 +293,7 @@ class Engine:
             if macro.mode is RunMode.HOLD and key is not None:
                 self._hold_owner[key].add(macro.id)
         run.start()
+        self._watch_wake.set()
 
     def _on_finish(self, run: MacroRun) -> None:
         with self._lock:
