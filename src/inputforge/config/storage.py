@@ -35,6 +35,9 @@ def _migrate(data: dict[str, Any]) -> dict[str, Any]:
         # v2: Doppelklick (``double_click``) und Monitor-Suche (``area=monitor``, ``monitor``).
         # Beide Felder haben Standardwerte – alte Profile bleiben unverändert gültig.
         data["schema_version"] = 2
+    if version < 3:
+        # v3: ``settings.stop_on_focus_loss`` (Standard ``false``) – keine Umformung nötig.
+        data["schema_version"] = 3
     return data
 
 

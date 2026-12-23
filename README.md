@@ -19,7 +19,8 @@ replacement for hand-written AutoHotkey scripts. Runs on **Windows** and **Linux
 - **Triggers:** keys, combinations (`ctrl+shift+f1`), mouse buttons 3/4/5 and the mouse
   wheel. On Windows, triggers can either be suppressed or passed through to the game.
 - **Safety net:** emergency stop (`Ctrl+F12`), global hotkey on/off (`Ctrl+Pause`), optionally
-  only active while the game is in the foreground.
+  only active while the game is in the foreground; optionally stops running macros
+  and loops as soon as the game loses focus.
 - Per-game profiles (JSON), tray icon, single instance, CLI for running without the UI.
 - UI in English and German (follows the system language, switchable via *Language*).
 

@@ -88,6 +88,13 @@ class SettingsPanel(QWidget):
         f.addRow(tr("Zielfenster"), row)
         self.focus = QCheckBox(tr("Hotkeys nur auslösen, wenn das Zielfenster aktiv ist"))
         f.addRow("", self.focus)
+        self.focus_stop = QCheckBox(
+            tr("Laufende Makros stoppen, wenn das Zielfenster den Fokus verliert")
+        )
+        self.focus_stop.setToolTip(
+            tr("Beendet auch Schleifen und lässt gehaltene Tasten los, z. B. beim Alt+Tab.")
+        )
+        f.addRow("", self.focus_stop)
         self.stop_key = HotkeyEdit()
         self.stop_key.recording_changed.connect(pause_hotkeys)
         f.addRow(tr("Notaus (alle stoppen)"), self.stop_key)
@@ -102,6 +109,7 @@ class SettingsPanel(QWidget):
         name_edit.textEdited.connect(self._apply)
         self.window_combo.currentTextChanged.connect(self._apply)
         self.focus.toggled.connect(self._apply)
+        self.focus_stop.toggled.connect(self._apply)
         self.stop_key.changed.connect(self._apply)
         self.arm_key.changed.connect(self._apply)
         self.notify.toggled.connect(self._apply)
@@ -124,6 +132,7 @@ class SettingsPanel(QWidget):
         self._refresh_windows()
         self.window_combo.setCurrentText(s.target_window)
         self.focus.setChecked(s.require_window_focus)
+        self.focus_stop.setChecked(s.stop_on_focus_loss)
         self.stop_key.setText(s.stop_all_hotkey)
         self.arm_key.setText(s.arm_toggle_hotkey)
         self.notify.setChecked(s.show_notifications)
@@ -137,6 +146,7 @@ class SettingsPanel(QWidget):
         s = p.settings
         s.target_window = self.window_combo.currentText().strip()
         s.require_window_focus = self.focus.isChecked()
+        s.stop_on_focus_loss = self.focus_stop.isChecked()
         if self.stop_key.is_valid() or not self.stop_key.text():
             s.stop_all_hotkey = self.stop_key.text()
         if self.arm_key.is_valid() or not self.arm_key.text():

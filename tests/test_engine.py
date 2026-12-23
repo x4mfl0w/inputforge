@@ -196,6 +196,53 @@ def test_require_focus(harness):
     assert harness.backend.count("down", "a") == 1
 
 
+def _focus_loop_macro() -> Macro:
+    return Macro(
+        triggers=["f1"],
+        mode=RunMode.TOGGLE,
+        interval_ms=5,
+        steps=[KeyAction(keys="shift", mode="down"), KeyAction(keys="a", hold_ms=0)],
+    )
+
+
+def test_focus_loss_stops_running_loops(harness):
+    harness.engine.focus_poll_s = 0.01
+    harness.load(_profile(_focus_loop_macro(), target_window="Grim Dawn", stop_on_focus_loss=True))
+    harness.hook.tap("f1")
+    harness.wait_for(lambda: harness.backend.count("down", "a") >= 2)
+    harness.windows.foreground = "Browser"
+    harness.wait_idle()
+    assert harness.backend.snapshot()[-1] == ("up", "shift")  # gehaltene Taste losgelassen
+    assert any("Fokus verloren" in e.message for e in harness.events)
+
+
+def test_focus_loss_ignored_when_disabled(harness):
+    harness.engine.focus_poll_s = 0.01
+    m = _focus_loop_macro()
+    harness.load(_profile(m, target_window="Grim Dawn"))
+    harness.hook.tap("f1")
+    harness.wait_for(lambda: harness.backend.count("down", "a") >= 2)
+    harness.windows.foreground = "Browser"
+    time.sleep(0.1)
+    assert harness.engine.running_ids() == {m.id}
+    harness.engine.stop_all()
+
+
+def test_focus_loss_only_after_target_had_focus(harness):
+    harness.engine.focus_poll_s = 0.01
+    m = _focus_loop_macro()
+    harness.windows.foreground = "InputForge"
+    harness.load(_profile(m, target_window="Grim Dawn", stop_on_focus_loss=True))
+    harness.engine.trigger(m.id)  # „Test“-Button: Zielfenster nicht vorne
+    time.sleep(0.1)
+    assert harness.engine.running_ids() == {m.id}
+    harness.windows.foreground = "Grim Dawn"
+    time.sleep(0.1)
+    assert harness.engine.running_ids() == {m.id}
+    harness.windows.foreground = "Browser"
+    harness.wait_idle()
+
+
 def test_run_macro_nesting_and_recursion_guard(harness):
     inner = Macro(name="inner", steps=[KeyAction(keys="i", hold_ms=0)])
     outer = Macro(

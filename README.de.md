@@ -17,7 +17,8 @@ als Ersatz für handgeschriebene AutoHotkey-Skripte. Läuft unter **Windows** un
 - **Trigger:** Tasten, Kombinationen (`ctrl+shift+f1`) und Maustasten 3/4/5 sowie das
   Mausrad. Unter Windows wahlweise abgefangen oder an das Spiel durchgereicht.
 - **Sicherheitsnetz:** Notaus (`Strg+F12`), Hotkeys global an/aus (`Strg+Pause`), optional
-  nur aktiv, wenn das Spiel im Vordergrund ist.
+  nur aktiv, wenn das Spiel im Vordergrund ist; optional stoppen laufende Makros
+  und Schleifen, sobald das Spiel den Fokus verliert.
 - Profile pro Spiel (JSON), Tray-Icon, Einzelinstanz, CLI für den Betrieb ohne UI.
 
 > **Hinweis:** Gedacht für Single-Player- und Koop-Spiele. In Online-Spielen können Makros

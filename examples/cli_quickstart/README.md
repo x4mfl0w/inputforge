@@ -98,4 +98,5 @@ Macro modes: `once`, `toggle`, `hold`, `repeat` (`repeat_count` and/or `duration
 The full reference is in `docs/SPEC.md` §3.
 
 To restrict the macros to one game, set `settings.target_window` to part of its window title,
-and optionally `"require_window_focus": true`.
+and optionally `"require_window_focus": true`. With `"stop_on_focus_loss": true`, running
+macros and loops stop as soon as that window loses focus.

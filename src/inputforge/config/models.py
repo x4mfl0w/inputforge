@@ -15,7 +15,7 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator, model_valida
 from inputforge.core.keys import parse_chord, parse_hotkey
 from inputforge.i18n import tr
 
-SCHEMA_VERSION = 2
+SCHEMA_VERSION = 3
 
 
 def _new_id() -> str:
@@ -274,6 +274,8 @@ class ProfileSettings(_Base):
     """Optional: Teil des Fenstertitels des Spiels/Programms. Leer → kein Zielfenster."""
     require_window_focus: bool = False
     """Hotkeys nur auslösen, wenn das Zielfenster im Vordergrund ist (AHK ``#IfWinActive``)."""
+    stop_on_focus_loss: bool = False
+    """Laufende Makros (auch Schleifen) stoppen, sobald das Zielfenster den Fokus verliert."""
     stop_all_hotkey: str = "ctrl+f12"
     """Notaus: stoppt alle laufenden Makros."""
     arm_toggle_hotkey: str = "ctrl+pause"
